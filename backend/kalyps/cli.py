@@ -55,9 +55,9 @@ def cmd_status(_: Any = None) -> None:
     head(f"versão {s['version']}")
     print(f"  Monitoramento  {label}")
     if ses := s["session"]:
-        print(f"  Sessão         {ses['title']} ({s['contexts'][ses['context']]}), {ses['events']} comandos, {dur(ses['active_seconds'])} de prática")
+        print(f"  Sessão         {ses['title']} ({s['contexts'][ses['context']]}), {count(ses['events'], 'comando', 'comandos')}, {dur(ses['active_seconds'])} de prática")
     print(f"  IA             {'ativa' if s['ai'] else 'desligada'}")
-    print(f"  Registros      {s['events_total']} comandos")
+    print(f"  Registros      {count(s['events_total'], 'comando', 'comandos')}")
     if s["dropped"] or s["failed"]:
         print(c(f"  Atenção: {s['dropped']} eventos descartados e {s['failed']} com falha. Rode 'kalyps doctor'.", "yellow"))
     if not ses:
@@ -366,7 +366,7 @@ def cmd_session(a: Any) -> None:
             print(c("  Este terminal ainda não carregou a integração. Rode 'kalyps setup --zsh' e abra um novo terminal.", "yellow"))
     elif a.acao == "encerrar":
         r = call("DELETE", "/session")
-        head(f"Sessão encerrada: {r['events']} comandos, {dur(r['active_seconds'])} de prática.")
+        head(f"Sessão encerrada: {count(r['events'], 'comando', 'comandos')}, {dur(r['active_seconds'])} de prática.")
     else:
         for r in call("GET", "/sessions?limit=20"):
             print(f"  #{r['id']:<5}{when(r['started_at'])}  {r['events']:>4} comandos  {dur(r['active_seconds']):>7}  {r['title']}{c('  ativa', 'cyan') if not r['ended_at'] else ''}")
