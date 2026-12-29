@@ -1,9 +1,11 @@
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import * as I from "lucide-react";
 import { type ComponentType, lazy, Suspense, useEffect, useState } from "react";
 import SkillPanel from "./components/SkillPanel";
 import { Button, Field, Loading, Modal, Pre } from "./components/ui";
 import { api, invoke, isTauri } from "./lib/api";
 import { cmds, dur } from "./lib/format";
+import { followMouse, useCalm } from "./lib/motion";
 import { useAction, useStore } from "./lib/store";
 
 const from = (load: () => Promise<any>, name: string) => lazy(async () => ({ default: (await load())[name] as ComponentType }));
@@ -60,7 +62,9 @@ export default function App() {
   const [dialog, setDialog] = useState<"session" | "search" | null>(null);
   const [nav, setNav] = useState(false);
   const { busy, run } = useAction();
+  const calm = useCalm();
   useEffect(() => s.boot(), [s.boot]);
+  useEffect(followMouse, []);
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key === "k") { e.preventDefault(); setDialog("search"); } }; addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, []);
   useEffect(() => { document.body.classList.toggle("calm", Boolean(settings?.ui.reduced_motion)); }, [settings?.ui.reduced_motion]);
   useEffect(() => { if (isTauri && settings) invoke("island", { show: settings.ui.island, position: settings.ui.island_position }).catch((e) => s.say(`Island: ${e}`, true)); }, [settings?.ui.island, settings?.ui.island_position]);
@@ -68,16 +72,16 @@ export default function App() {
   const View = PAGES[page] ?? PAGES.dashboard;
   const state = !up ? ["Serviço desconectado", "bg-bad"] : status?.observing ? ["Observando", "bg-neon"] : status?.private ? ["Modo privado", "bg-mute"] : status?.session ? ["Pausado", "bg-mute"] : ["Sem sessão", "bg-mute"];
   if (bootError && !status) return <main className="grid h-full place-items-center p-6"><div className="max-w-md text-center"><img src="/logo.svg" alt="" className="mx-auto h-20" /><h1 className="mt-5 text-xl font-semibold">Não foi possível conectar</h1><p className="mt-2 text-mute">{bootError}</p><Button kind="main" className="mt-5" onClick={() => location.reload()}>Tentar de novo</Button></div></main>;
-  return <div className="relative flex h-full">
-    <nav aria-label="Principal" className={`${nav ? "fixed inset-y-0 left-0 z-40 flex" : "hidden"} w-56 shrink-0 flex-col overflow-auto border-r border-line bg-surface lg:flex lg:bg-surface/60`}>
-      <div className="flex items-center gap-2.5 px-5 py-4"><img src="/logo.svg" alt="" className="h-8" /><span className="text-base font-semibold tracking-wide">KALYPS</span></div>
-      {MENU.map(([group, items]) => <div key={group} className="px-3 pb-3"><p className="px-2 pb-1 text-[13px] text-mute">{group}</p>{items.map(([id, name, Icon]) => <a key={id} href={`#/${id}`} onClick={() => setNav(false)} aria-current={page === id ? "page" : undefined} className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 ${page === id ? "bg-electric/20 text-ink" : "text-[#c3cddb] hover:bg-raised"}`}><Icon size={16} strokeWidth={1.75} className={page === id ? "text-neon" : "text-mute"} />{name}</a>)}</div>)}
-    </nav>
+  return <MotionConfig reducedMotion={calm ? "always" : "never"}><div className="relative flex h-full">
+    <motion.nav layoutScroll aria-label="Principal" className={`isolate ${nav ? "fixed inset-y-0 left-0 z-40 flex" : "hidden"} w-56 shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-line bg-surface lg:flex lg:bg-surface/60`}>
+      <div className="flex items-center gap-2.5 px-5 py-4"><img src="/logo.svg" alt="" className="logo h-8" /><span className="text-base font-semibold tracking-wide">KALYPS</span></div>
+      {MENU.map(([group, items]) => <div key={group} className="px-3 pb-3"><p className="px-2 pb-1 text-[13px] text-mute">{group}</p>{items.map(([id, name, Icon]) => <a key={id} href={`#/${id}`} onClick={() => setNav(false)} aria-current={page === id ? "page" : undefined} className={`nav relative flex items-center gap-2.5 rounded-md px-2 py-1.5 ${page === id ? "text-ink" : "text-[#c3cddb] hover:bg-raised"}`}>{page === id && <motion.span layoutId="nav" aria-hidden transition={{ type: "spring", stiffness: 420, damping: 34 }} className="absolute inset-0 -z-10 rounded-md bg-electric/25 shadow-[inset_2px_0_0_var(--color-neon)]" />}<Icon size={16} strokeWidth={1.75} className={page === id ? "text-neon" : "text-mute"} />{name}</a>)}</div>)}
+    </motion.nav>
     {nav && <button type="button" aria-label="Fechar menu" className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setNav(false)} />}
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-line px-4 py-2.5 lg:px-6">
         <Button kind="ghost" className="lg:hidden" aria-label="Menu" onClick={() => setNav(true)}><I.Menu size={18} /></Button>
-        <span className="flex items-center gap-2 whitespace-nowrap" role="status"><i className={`h-2 w-2 rounded-full ${state[1]}`} />{state[0]}</span>
+        <span className="flex items-center gap-2 whitespace-nowrap" role="status"><span className="relative h-2 w-2">{status?.observing && last && !calm && <i key={last.event.id} aria-hidden className="ping absolute inset-0 rounded-full bg-neon" />}<i className={`absolute inset-0 rounded-full transition-colors duration-500 ${state[1]}`} /></span>{state[0]}</span>
         {status?.session && <span className="hidden min-w-0 truncate text-mute md:block">{status.session.title} · {cmds(status.session.events)} · {dur(status.session.active_seconds)}</span>}
         <div className="ml-auto flex gap-2">
           <Button kind="ghost" onClick={() => setDialog("search")}><I.Search size={15} />Buscar<kbd className="hidden text-[13px] text-mute sm:inline">Ctrl K</kbd></Button>
@@ -87,9 +91,9 @@ export default function App() {
       </header>
       <main className="min-h-0 flex-1 overflow-auto" key={page}>{status ? <Suspense fallback={<Loading />}><View /></Suspense> : <Loading />}</main>
     </div>
-    {skill && <SkillPanel key={skill} id={skill} />}
+    <AnimatePresence>{skill && <SkillPanel key={skill} id={skill} />}</AnimatePresence>
     {dialog === "session" && <SessionDialog onClose={() => setDialog(null)} />}
     {dialog === "search" && <Search onClose={() => setDialog(null)} />}
-    <div aria-live="polite" className="fixed right-5 bottom-5 z-[60] space-y-2">{toasts.map((t) => <div key={t.id} className={`max-w-md rounded-md border bg-raised px-4 py-2.5 break-words shadow-xl ${t.bad ? "border-bad/60" : "border-line"}`}>{t.text}</div>)}</div>
-  </div>;
+    <div aria-live="polite" className="fixed right-5 bottom-5 z-[60] space-y-2"><AnimatePresence initial={false}>{toasts.map((t) => <motion.div layout key={t.id} initial={{ opacity: 0, x: 80, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 80 }} transition={{ type: "spring", stiffness: 380, damping: 28 }} className={`max-w-md rounded-md border bg-raised px-4 py-2.5 break-words shadow-xl ${t.bad ? "border-bad/60" : "border-line"}`}>{t.text}</motion.div>)}</AnimatePresence></div>
+  </div></MotionConfig>;
 }

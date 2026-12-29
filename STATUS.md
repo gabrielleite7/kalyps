@@ -1,6 +1,6 @@
 # Estado atual
 
-Versão 1.0.2, 29/12/2026.
+Versão 1.0.3, 29/12/2026.
 
 ## Verificado
 
@@ -14,7 +14,7 @@ Tudo abaixo foi executado em Kali Linux, Python 3.14, KDE Plasma (Wayland), Inte
 | 29 páginas do dashboard | abrem sem erro de console, em 1440 e, por amostragem, 900 px |
 | Aplicativo Tauri em tela virtual (X11) | abre, inicia o serviço, impede segunda instância, Island abre e expande |
 | Instalação por usuário | instalar, reinstalar e remover; `~/.zshrc` volta idêntico |
-| Pacote .deb | 1.0.0 instalado e atualizado para 1.0.1 neste Kali, com `kalyps doctor` sem pendências; 1.0.2 só simulado no apt |
+| Pacote .deb | 1.0.0 instalado e atualizado para 1.0.1 e 1.0.2 neste Kali, com `kalyps doctor` sem pendências; 1.0.3 só simulado no apt |
 | Primeiro dia de um aluno iniciante | cerca de 50 comandos em ZSH real, um desafio resolvido e 20 telas usadas, em perfil isolado |
 | Convivência com o terminal-ai | TAB, sugestões e `ajuda` continuam com ele |
 | NVD, CISA KEV, EPSS e ATT&CK | consultas reais com sucesso (ATT&CK 20.2) |

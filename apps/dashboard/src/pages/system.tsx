@@ -65,5 +65,5 @@ export function Config() {
 
 export function Doctor() {
   const { data, error, reload } = useApi<any[]>("/doctor");
-  return <Page title="Diagnóstico" actions={<Button onClick={reload}>Verificar de novo</Button>}>{error ? <Problem text={error} retry={reload} /> : !data ? <Loading /> : <ul className="divide-y divide-line rounded-lg border border-line bg-surface/80">{data.map((c) => <li key={c.name} className="flex gap-4 p-4"><span className={c.ok ? "text-ok" : "text-bad"}>{c.ok ? "✓" : "✗"}</span><span><b className="font-medium">{c.name}</b><span className="block break-all text-mute">{c.detail}</span>{!c.ok && c.fix && <span className="block">{c.fix}</span>}</span></li>)}</ul>}</Page>;
+  return <Page title="Diagnóstico" actions={<Button onClick={reload}>Verificar de novo</Button>}>{error ? <Problem text={error} retry={reload} /> : !data ? <Loading /> : <ul className="glow divide-y divide-line rounded-lg border border-line bg-surface/80">{data.map((c) => <li key={c.name} className="flex gap-4 p-4"><span className={c.ok ? "text-ok" : "text-bad"}>{c.ok ? "✓" : "✗"}</span><span><b className="font-medium">{c.name}</b><span className="block break-all text-mute">{c.detail}</span>{!c.ok && c.fix && <span className="block">{c.fix}</span>}</span></li>)}</ul>}</Page>;
 }

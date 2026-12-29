@@ -32,5 +32,81 @@ input:focus, select:focus, textarea:focus { border-color: var(--color-electric);
 th { text-align: left; font-weight: 500; color: var(--color-mute); }
 td, th { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--color-line); vertical-align: top; }
 td { font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-.calm * { animation: none !important; transition: none !important; }
+
+/* Animações. Tudo termina sozinho: com o mouse parado, nada consome CPU. */
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes slide { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes pop { from { opacity: 0; transform: scale(.92); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fill { from { transform: scaleX(0); } }
+@keyframes weave { from { stroke-dashoffset: 1; } }
+@keyframes flow { from { stroke-dashoffset: 14; } to { stroke-dashoffset: -100; } }
+@keyframes ping { from { transform: scale(1); opacity: .8; } to { transform: scale(3.6); opacity: 0; } }
+@keyframes bounce { 0%, 60%, 100% { transform: none; opacity: .35; } 30% { transform: translateY(-6px); opacity: 1; } }
+@keyframes hit { 40% { transform: scale(1.03); } }
+@keyframes miss { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+:root { --out: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+
+/* `backwards` solta o elemento no fim: um transform permanente prenderia o radar em tela cheia. */
+.rise, .page > *, .stagger > *, main ul > li, main ol > li, main tbody > tr { animation: rise .5s var(--out) backwards; }
+.page > :nth-child(2), .stagger > :nth-child(2) { animation-delay: .07s; }
+.page > :nth-child(3), .stagger > :nth-child(3) { animation-delay: .14s; }
+.page > :nth-child(n+4), .stagger > :nth-child(n+4) { animation-delay: .21s; }
+main li:nth-child(2), main tr:nth-child(2) { animation-delay: .04s; }
+main li:nth-child(3), main tr:nth-child(3) { animation-delay: .08s; }
+main li:nth-child(4), main tr:nth-child(4) { animation-delay: .12s; }
+main li:nth-child(5), main tr:nth-child(5) { animation-delay: .16s; }
+main li:nth-child(6), main tr:nth-child(6) { animation-delay: .2s; }
+main li:nth-child(n+7), main tr:nth-child(n+7) { animation-delay: .24s; }
+main ul > li:nth-child(n+25), main ol > li:nth-child(n+25), main tbody > tr:nth-child(n+25) { animation: none; }  /* listas longas */
+.pop { animation: pop .28s var(--out) backwards; }
+.bar { transform-origin: left; animation: fill .9s .15s var(--out) backwards; transition: width .6s var(--out); }
+.hit { animation: hit .45s var(--out); }
+.miss { animation: miss .4s; }
+
+.btn { transition: transform .28s var(--spring), background-color .2s, border-color .2s, color .2s, box-shadow .25s; }
+.btn:hover:not(:disabled) { transform: scale(1.06); }
+.btn:active:not(:disabled) { transform: scale(.95); transition-duration: .08s; }
+.btn.main:hover:not(:disabled) { box-shadow: 0 0 22px rgb(37 99 235 / .55); }
+.btn svg, .nav svg { transition: transform .35s var(--spring), color .2s; }
+.btn:hover svg { transform: scale(1.18); }
+
+.nav { transition: transform .3s var(--spring), color .2s, background-color .2s; }
+.nav:hover { transform: translateX(5px) scale(1.04); transform-origin: left; }
+.nav:hover svg { transform: scale(1.3) rotate(-7deg); color: var(--color-neon); }
+.nav:active { transform: scale(.97); }
+
+.glow { position: relative; transition: border-color .25s, box-shadow .3s; }
+.glow::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgb(59 130 246 / .16), transparent 70%); }
+.glow:hover { border-color: #2f4a78; box-shadow: 0 8px 30px rgb(0 0 0 / .35); }
+.glow:hover::before { opacity: 1; }
+main ul > li, main tbody > tr { transition: background-color .2s; }
+main tbody > tr:hover, main ul.divide-y > li:hover { background-color: rgb(59 130 246 / .07); }
+.row { transition: transform .3s var(--spring), color .2s; }
+.row:hover { transform: translateX(6px); }
+.row:hover .bar { background: var(--color-neon); }
+.chip { transition: transform .28s var(--spring), background-color .2s, border-color .2s, color .2s; }
+.chip:hover:not(:disabled) { transform: scale(1.08); border-color: var(--color-electric); }
+.chip:active { transform: scale(.95); }
+input, select, textarea { transition: border-color .2s, box-shadow .25s; }
+
+dialog[open] { animation: pop .32s var(--out); }
+dialog[open]::backdrop { animation: fade .3s; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-neon); animation: bounce 1.1s infinite; }
+.dots i:nth-child(2) { animation-delay: .14s; }
+.dots i:nth-child(3) { animation-delay: .28s; }
+.ping { animation: ping 1s var(--out) 2 forwards; }
+.pulse { stroke-dasharray: 14 200; animation: flow 1.3s linear infinite; }
+
+.wire { stroke-dasharray: 1; animation: weave .9s .15s var(--out) backwards; transition: stroke .25s, stroke-width .25s, opacity .25s; }
+.knot { transition: transform .35s var(--spring); transform-box: fill-box; transform-origin: center; animation: pop .5s backwards; }
+g:hover > .knot { transform: scale(1.65); }
+.leaf text { transition: font-size .3s var(--spring), fill .2s; }
+.leaf:hover text { font-size: 15px; fill: #fff; }
+.logo { transition: transform .6s var(--spring); }
+:hover > .logo { transform: rotate(-8deg) scale(1.18); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::backdrop { animation: none !important; transition: none !important; } }
+.calm *, *::before, *::backdrop { animation: none !important; transition: none !important; }
+.calm .pulse { display: none; }
+@media (prefers-reduced-motion: reduce) { .pulse { display: none; } }

@@ -50,6 +50,7 @@ Sete indicadores com pesos padrão 25 (prática), 20 (independência), 15 (conce
 | Dependências Python do sistema no .deb | atualizações de segurança pelo apt e pacote de cerca de 4 MB |
 | bubblewrap para desafios | isola rede e arquivos sem root nem Docker |
 | Radar em SVG próprio, como teia elástica (`lib/web.ts`) | exportação e acessibilidade por eixo; a física guarda só o deslocamento, então em repouso a nota fica na posição exata e o laço de animação para |
+| Animações em CSS (`index.css`) e lente do mouse em `lib/lens.ts`, usada pelo radar e pelo grafo | tudo termina sozinho e não há quadros com a tela parada; "Reduzir animações" desliga tudo |
 | Ghost text local, sem IA | nenhuma tecla sai do computador |
 
 ## Convivência com o terminal
