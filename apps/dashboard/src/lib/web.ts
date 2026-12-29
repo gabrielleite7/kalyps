@@ -44,6 +44,14 @@ export function pluck(web: Web, axis: number, force: number) {
   for (let r = 3; r <= RINGS; r++) { const k = at(web.n, axis, r); web.v[k] -= y * force; web.v[k + 1] += x * force; }
 }
 
+/** Onda de choque a partir de um ponto: empurra os nós para longe, mais forte perto do clique. */
+export function shock(web: Web, radius: number, from: Point, force: number) {
+  for (let a = 0; a < web.n; a++) for (let r = 1; r <= RINGS; r++) {
+    const [x, y] = polar(a, web.n, (r / RINGS) * radius), dx = x - from[0], dy = y - from[1], d = Math.hypot(dx, dy) || 1, k = at(web.n, a, r), f = force * Math.exp(-d / 90);
+    web.v[k] += (dx / d) * f; web.v[k + 1] += (dy / d) * f;
+  }
+}
+
 /** Posição da nota `value` (0 a 100) ao longo do fio, acompanhando a deformação. */
 export function onThread(web: Web, axis: number, value: number, radius: number): Point {
   const v = Math.max(0, Math.min(100, value)) / 100 * RINGS, low = Math.floor(v), t = v - low, [x, y] = polar(axis, web.n, (v / RINGS) * radius);

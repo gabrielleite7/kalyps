@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import lab_solutions
 from kalyps import challenges as ch
 from kalyps import db, learning, review, settings
 from kalyps.classify import classify, confirmed, parse, responsible
@@ -112,6 +113,9 @@ SOLUTIONS = {
 }
 
 
+SOLUTIONS |= lab_solutions.SOLUTIONS
+
+
 @pytest.mark.parametrize("cid", list(ch.CHALLENGES))
 def test_challenge_solvable_and_not_trivial(cid):
     import subprocess
@@ -124,6 +128,41 @@ def test_challenge_solvable_and_not_trivial(cid):
         out = ch.check(s, at.id)
         assert out["ok"], out["message"]
         assert "expected" not in out["attempt"] and not ch.lab_dir(at.id).exists()
+
+
+def test_challenge_trail_covers_everything():
+    from kalyps.catalog import SKILLS
+
+    assert set(SOLUTIONS) == set(ch.CHALLENGES)
+    by_cat = {c: [x.level for x in ch.CHALLENGES.values() if x.category == c] for c in ch.CATEGORIES}
+    assert all(v and v[0] < 2 and v == sorted(v) and v[-1] >= 2 for v in by_cat.values())
+    assert {s for x in ch.CHALLENGES.values() for s in x.skills} == set(SKILLS)
+
+
+def test_lab_reads_stay_inside(tmp_path):
+    from kalyps.labkit import lab_file
+
+    lab, out = tmp_path / "lab", tmp_path / "fora"
+    lab.mkdir()
+    out.mkdir()
+    (out / "s.txt").write_text("segredo")
+    (lab / "pasta").symlink_to(out)
+    assert lab_file(lab, "pasta/s.txt") == "" == lab_file(lab, "../fora/s.txt")
+
+
+@pytest.mark.parametrize(("cid", "wrong"), [
+    ("deteccao", "echo powershell > regra.txt"), ("deteccao", "echo '-enc' > regra.txt"),
+    ("travessia", "sed -i 's/    return (BASE/    if \"..\" in nome: sys.exit(1)\\n    return (BASE/' servidor.py"),
+    ("dependencias", "paste -d' ' <(sort dependencias.txt | tr -s '=' ' ') <(cut -d' ' -f2 corrigido_em.txt) | awk '($2\"\")<($3\"\"){print $1}' > resposta.txt"),
+    ("menorpriv", "true"), ("bucket", "echo '{\"Statement\": []}' > politica.json"), ("bucket", "echo '[1]' > politica.json"), ("rodizio", "echo 'cp app.log app.log.1' > rotaciona.sh"),
+])
+def test_challenge_rejects_common_mistakes(cid, wrong):
+    import subprocess
+
+    with db.session() as s:
+        at = ch.start(s, cid)
+        subprocess.run(ch.sandbox(ch.lab_dir(at.id), ["bash", "-c", wrong]), capture_output=True, check=True)
+        assert not ch.check(s, at.id)["ok"]
 
 
 def test_sandbox_isolation(tmp_path):

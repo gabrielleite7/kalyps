@@ -18,7 +18,8 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import paths, records
+from . import attack_pt, paths, records
+from .challenges import CHALLENGES
 from .db import Attempt, Record
 from .sanitize import redact_output
 from .settings import get
@@ -222,7 +223,9 @@ def engagement_report(s: Session, rid: int) -> str:
 # --- MITRE ATT&CK --------------------------------------------------------------------------
 
 ATTACK_URL = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json"
-CHALLENGE_TECHNIQUES = {"logs": ["T1110"], "incidente": ["T1110", "T1136"], "monitor": ["T1036"], "sshd": ["T1110", "T1021"], "revisao": ["T1190", "T1059"]}
+CHALLENGE_TECHNIQUES = {"logs": ["T1110"], "incidente": ["T1110", "T1136"], "monitor": ["T1036"], "sshd": ["T1110", "T1021"], "revisao": ["T1190", "T1059"],
+                        "suid": ["T1548"], "captura": ["T1046"], "ataqueweb": ["T1190"], "senhafraca": ["T1110"], "farol": ["T1071"], "deteccao": ["T1059"], "carving": ["T1027"],
+                        "segredo": ["T1552"], "bucket": ["T1530"], "gemeo": ["T1557"], "grupos": ["T1069"], "kerberos": ["T1558"]}
 
 
 def _attack_file() -> Path:
@@ -285,10 +288,14 @@ def attack(s: Session) -> dict[str, Any]:
     declared = {r.title: r for r in records.listing(s, "tecnica", limit=2000)}
     solved = {c for (c,) in s.execute(select(Attempt.challenge).where(Attempt.status == "concluido"))}
     proven = {t for c in solved for t in CHALLENGE_TECHNIQUES.get(c, [])}
-    exercises = {t: c for c, ts in CHALLENGE_TECHNIQUES.items() for t in ts}
+    exercises: dict[str, list[str]] = {}
+    for c, ts in CHALLENGE_TECHNIQUES.items():
+        for t in ts:
+            exercises.setdefault(t, []).append(CHALLENGES[c].title)
+    attack_pt.translate(data)
     for t in data["techniques"]:
         r = declared.get(t["id"])
-        t.update(level=r.data["level"] if r else 0, notes=r.data["notes"] if r else "", record=r.id if r else None, proven=t["id"] in proven, exercise=exercises.get(t["id"]))
+        t.update(level=r.data["level"] if r else 0, notes=r.data["notes"] if r else "", record=r.id if r else None, proven=t["id"] in proven, exercise=exercises.get(t["id"], []))
     return {"available": True, **data}
 
 

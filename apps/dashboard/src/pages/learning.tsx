@@ -1,9 +1,9 @@
 import * as d3 from "d3";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Empty, Field, type FieldDef, Loading, Modal, Page, Panel, Problem, Quiz, Records } from "../components/ui";
+import { Button, Empty, Field, type FieldDef, Loading, Modal, Page, Panel, Problem, Quiz, Records, Reveal } from "../components/ui";
 import { api } from "../lib/api";
 import { num, when } from "../lib/format";
-import { Bar } from "../lib/motion";
+import { Bar, Burst, Count } from "../lib/motion";
 import { useAction, useApi, useStore } from "../lib/store";
 
 const MODE_TEXT: Record<string, string> = { professor: "Explica com exemplos e exercícios.", mentor: "Dá pistas e incentiva o raciocínio.", examinador: "Pergunta sem entregar a resposta.", silencioso: "Resume o que você praticou.", revisao: "Prioriza o que está sendo esquecido." };
@@ -96,16 +96,40 @@ export function Reviews() {
   </Page>;
 }
 
+const LEVELS: [string, string][] = [["Do zero", "#00E676"], ["Iniciante", "#3B82F6"], ["Intermediário", "#FFB020"], ["Avançado", "#FF4757"]];
 export function Challenges() {
   const { data, error, reload } = useApi<any[]>("/challenges");
   const { busy, run } = useAction();
   const [msg, setMsg] = useState<Record<string, any>>({});
+  const [cat, setCat] = useState("");
+  const [level, setLevel] = useState<number | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
   const act = async (c: any, action: string) => { const r = await run(() => api("POST", `/attempts/${c.attempt.id}/${action}`)); if (r) { setMsg({ ...msg, [c.id]: r }); reload(); } };
-  return <Page title="Desafios" text="Cada desafio usa dados novos em um laboratório sem rede e sem acesso aos seus arquivos. A validação é automática.">
-    {error ? <Problem text={error} retry={reload} /> : !data ? <Loading /> : <ul className="glow divide-y divide-line rounded-lg border border-line bg-surface/80">{data.map((c) => { const m = msg[c.id]; return <li key={c.id} className="p-5"><div className="flex flex-wrap items-start justify-between gap-4"><div className="max-w-2xl"><h2 className="font-semibold">{c.title}{c.solved > 0 && <span className="ml-2 text-ok">✓ <span className="text-[13px] font-normal text-mute">resolvido {c.solved}x</span></span>}</h2><p className="text-mute">{c.category} · nível {c.level} de 3 · {c.skills.join(", ")}</p><p className="mt-1">{c.goal}</p></div>
-      {!c.attempt ? <Button kind="main" disabled={busy} onClick={() => run(() => api("POST", `/challenges/${c.id}/start`)).then(() => { setMsg({ ...msg, [c.id]: null }); reload(); })}>{c.solved ? "Refazer" : "Iniciar"}</Button> : <div className="flex flex-wrap gap-2"><Button kind="main" disabled={busy} onClick={() => act(c, "check")}>Verificar</Button><Button disabled={busy || c.attempt.hints.length >= c.hints_total} onClick={() => act(c, "hint")}>Pista {c.attempt.hints.length}/{c.hints_total}</Button><Button disabled={busy} onClick={() => act(c, "reset")}>Reiniciar</Button><Button kind="ghost" disabled={busy} onClick={() => act(c, "quit")}>Desistir</Button></div>}</div>
-      {c.attempt && <div className="mt-3 space-y-2"><p className="text-mute">Abra o laboratório no terminal:</p><code className="block rounded-md border border-line bg-ground px-3 py-2 font-mono text-neon select-all">kalyps desafios abrir {c.id}</code>{c.attempt.hints.map((h: string, i: number) => <p key={i}><span className="text-warn">Pista {i + 1}:</span> {h}</p>)}</div>}
-      {m?.message && <p className="mt-3" role="status"><span className={m.ok ? "text-ok" : "text-warn"}>{m.ok ? "✓" : "✗"}</span> {m.message}</p>}{m?.attempt?.explain && <p className="mt-1 text-mute">{m.attempt.explain}</p>}</li>; })}</ul>}
+  if (error) return <Page title="Desafios"><Problem text={error} retry={reload} /></Page>;
+  if (!data) return <Loading />;
+  const cats = [...new Set(data.map((c) => c.category))] as string[];
+  const done = (list: any[]) => list.filter((c) => c.solved).length;
+  const live = data.filter((c) => c.attempt);
+  // o próximo passo é o mais simples ainda não resolvido
+  const next = [...data].filter((c) => !c.solved && !c.attempt && (!cat || c.category === cat)).sort((a, b) => a.level - b.level)[0];
+  const c = data.find((x) => x.id === sel);
+  const m = c && msg[c.id];
+  const shown = data.filter((x) => (!cat || x.category === cat) && (level === null || x.level === level));
+  const card = (x: any) => <button key={x.id} type="button" onClick={() => setSel(x.id)} className="glow lift flex flex-col rounded-lg border border-line bg-surface/80 p-4 text-left" style={{ borderLeft: `3px solid ${LEVELS[x.level][1]}` }}>
+    <span className="flex w-full items-start justify-between gap-2"><b className="font-semibold">{x.title}</b>{x.solved > 0 ? <span className="hit text-ok" title={`Resolvido ${x.solved}x`}>✓</span> : x.attempt && <span className="text-[13px] text-warn">em andamento</span>}</span>
+    <span className="mt-1 line-clamp-2 text-mute">{x.goal}</span><span className="mt-auto pt-2 text-[13px]" style={{ color: LEVELS[x.level][1] }}>{x.level_name}</span></button>;
+  return <Page wide title="Desafios" text="Do zero ao avançado. Cada desafio usa dados novos em um laboratório sem rede e sem acesso aos seus arquivos, e a correção é automática.">
+    <div className="mb-6 flex flex-wrap items-center gap-6"><div className="min-w-56 flex-1"><p className="mb-1.5"><b className="font-semibold"><Count v={done(data)} /></b> de {data.length} resolvidos</p><Bar v={(done(data) / data.length) * 100} /></div>
+      {[...live, ...(next ? [next] : [])].slice(0, 2).map((x) => <Button key={x.id} kind={x.attempt ? "plain" : "main"} onClick={() => setSel(x.id)}>{x.attempt ? "Continuar" : "Próximo"}: {x.title}</Button>)}</div>
+    <div className="stagger mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{cats.map((k) => { const list = data.filter((x) => x.category === k), on = cat === k; return <button key={k} type="button" aria-pressed={on} onClick={() => setCat(on ? "" : k)} className={`glow lift rounded-lg border p-4 text-left ${on ? "border-electric bg-electric/15" : "border-line bg-surface/80"}`}><span className="flex justify-between gap-2"><b className="font-semibold">{k}</b><span className="text-mute tabular-nums">{done(list)}/{list.length}</span></span><span className="mt-0.5 mb-3 block text-[13px] text-mute">{list[0].about}</span><Bar v={(done(list) / list.length) * 100} /></button>; })}</div>
+    <div className="mb-4 flex flex-wrap items-center gap-2"><button type="button" aria-pressed={level === null} onClick={() => setLevel(null)} className={`chip rounded-full border px-3 py-1 ${level === null ? "border-ink/60 bg-raised" : "border-line text-mute"}`}>Todos os níveis</button>{LEVELS.map(([name, color], i) => <button key={name} type="button" aria-pressed={level === i} onClick={() => setLevel(level === i ? null : i)} className={`chip flex items-center gap-1.5 rounded-full border px-3 py-1 ${level === i ? "border-ink/60 bg-raised" : "border-line text-mute"}`}><i className="h-2 w-2 rounded-full" style={{ background: color }} />{name}</button>)}{cat && <Button kind="ghost" onClick={() => setCat("")}>Ver todas as categorias</Button>}</div>
+    {cats.filter((k) => shown.some((x) => x.category === k)).map((k) => <Reveal key={k} className="mb-7"><h2 className="mb-2 text-lg font-semibold">{k}</h2><div key={`${cat}${level}`} className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">{shown.filter((x) => x.category === k).map(card)}</div></Reveal>)}
+    {!shown.length && <Empty>Nenhum desafio deste nível nesta categoria.</Empty>}
+    {c && <Modal wide title={c.title} onClose={() => setSel(null)}><p className="text-mute"><span style={{ color: LEVELS[c.level][1] }}>{c.level_name}</span> · {c.category} · {c.skills.join(", ")}{c.solved > 0 && ` · resolvido ${c.solved}x`}</p>
+      <p className="mt-3 text-base">{c.goal}</p><p className="mt-1 text-mute">Como é corrigido: {c.done}</p>
+      {c.attempt && <div className="stagger mt-4 space-y-2"><p className="text-mute">1. Abra o laboratório no terminal, resolva e digite <code>exit</code>:</p><code className="block rounded-md border border-line bg-ground px-3 py-2 font-mono text-neon select-all">kalyps desafios abrir {c.id}</code><p className="text-mute">2. Volte aqui e clique em Verificar.</p>{c.attempt.hints.map((h: string, i: number) => <p key={i}><span className="text-warn">Pista {i + 1}:</span> {h}</p>)}</div>}
+      {m?.message && <p key={m.attempt?.checks} className={`mt-4 rounded-md border px-4 py-3 ${m.ok ? "hit border-ok/50 bg-ok/10" : "miss border-warn/50 bg-warn/5"}`} role="status"><span className={m.ok ? "text-ok" : "text-warn"}>{m.ok ? "✓" : "✗"}</span> {m.message}{m.ok && <Burst />}</p>}{m?.attempt?.explain && <p className="mt-2 text-mute">{m.attempt.explain}</p>}
+      <div className="mt-5 flex flex-wrap justify-end gap-2">{!c.attempt ? <Button kind="main" disabled={busy} onClick={() => run(() => api("POST", `/challenges/${c.id}/start`)).then(() => { setMsg({ ...msg, [c.id]: null }); reload(); })}>{c.solved ? "Refazer" : "Iniciar"}</Button> : <><Button kind="ghost" disabled={busy} onClick={() => act(c, "quit")}>Desistir</Button><Button disabled={busy} onClick={() => act(c, "reset")}>Reiniciar</Button><Button disabled={busy || c.attempt.hints.length >= c.hints_total} onClick={() => act(c, "hint")}>Pista {c.attempt.hints.length}/{c.hints_total}</Button><Button kind="main" disabled={busy} onClick={() => act(c, "check")}>Verificar</Button></>}</div></Modal>}
   </Page>;
 }
 

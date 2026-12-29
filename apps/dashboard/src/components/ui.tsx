@@ -1,7 +1,9 @@
+import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { NEUTRAL } from "../lib/format";
+import { Burst, Decode, useCalm } from "../lib/motion";
 import { useAction, useApi, useStore } from "../lib/store";
 
 export function Button({ kind = "plain", className = "", ...p }: { kind?: "main" | "plain" | "ghost" | "danger" } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -11,12 +13,17 @@ export function Button({ kind = "plain", className = "", ...p }: { kind?: "main"
 export function Page({ title, text, actions, children, wide }: { title: string; text?: string; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   return <div className={`page mx-auto px-6 py-6 lg:px-10 ${wide ? "max-w-[2200px]" : "max-w-6xl"}`}>
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div className="max-w-2xl"><h1 className="text-2xl font-semibold tracking-tight">{title}</h1>{text && <p className="mt-1 text-mute">{text}</p>}</div>
+      <div className="max-w-2xl"><h1 className="text-2xl font-semibold tracking-tight"><Decode text={title} /></h1>{text && <p className="mt-1 text-mute">{text}</p>}</div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>{children}</div>;
 }
+/** Conteúdo que entra quando a rolagem chega até ele. */
+export function Reveal({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const calm = useCalm();
+  return <motion.section initial={calm ? false : { opacity: 0, y: 44, scale: 0.97 }} whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={{ once: true, amount: 0.08 }} transition={{ type: "spring", stiffness: 150, damping: 20 }} className={className}>{children}</motion.section>;
+}
 export const Panel = ({ title, children, className = "", aside }: { title?: string; children: ReactNode; className?: string; aside?: ReactNode }) =>
-  <section className={`glow rounded-lg border border-line bg-surface/80 p-5 ${className}`}>{(title || aside) && <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-semibold">{title}</h2>{aside}</div>}{children}</section>;
+  <Reveal className={`glow rounded-lg border border-line bg-surface/80 p-5 ${className}`}>{(title || aside) && <div className="mb-3 flex items-center justify-between gap-3"><h2 className="font-semibold">{title}</h2>{aside}</div>}{children}</Reveal>;
 export const Empty = ({ children, action }: { children: ReactNode; action?: ReactNode }) => <div className="py-10 text-center text-mute"><p className="mx-auto max-w-md">{children}</p>{action && <div className="mt-4">{action}</div>}</div>;
 export const Problem = ({ text, retry }: { text: string; retry?: () => void }) => <div role="alert" className="flex items-center justify-between gap-4 rounded-md border border-bad/40 bg-bad/5 px-4 py-3">{text}{retry && <Button onClick={retry}>Tentar de novo</Button>}</div>;
 export const Loading = () => <p className="dots flex justify-center gap-2 py-12" role="status"><i /><i /><i /><span className="sr-only">Carregando…</span></p>;
@@ -88,7 +95,7 @@ export function Quiz({ item, onNext }: { item: any; onNext: () => void }) {
     <h2 className="mt-1 mb-4 text-lg font-medium">{item.question}</h2>
     <div key={item.id} className="stagger space-y-2">{item.options.map((o: any) => { const right = res && o.id === res.answer_id, wrong = res && o.id === picked && !right; return <button key={o.id} type="button" disabled={busy || !!res} onClick={() => send(o.id)} className={`row flex w-full justify-between rounded-md border px-4 py-2.5 text-left disabled:opacity-100 ${right ? "hit border-ok bg-ok/10" : wrong ? "miss border-bad bg-bad/10" : "border-line bg-surface hover:border-electric"}`}>{o.text}{right && <span>✓ correta</span>}{wrong && <span>✗ sua resposta</span>}</button>; })}</div>
     {!res ? <div className="mt-4 flex items-center justify-between"><label className="flex items-center gap-2 text-mute"><input type="checkbox" checked={!sure} onChange={(e) => setSure(!e.target.checked)} />Estou em dúvida</label><Button kind="ghost" disabled={busy} onClick={() => send(null)}>Não sei</Button></div>
-      : <div className="rise mt-4" aria-live="polite"><p>{res.explanation}</p><p className="mt-1 text-mute">{res.concept}</p><p className="mt-1 text-mute">Próxima revisão: {new Date(res.due * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p><Button kind="main" className="mt-4" onClick={() => { setRes(null); setPicked(null); onNext(); }}>Continuar</Button></div>}
+      : <div className="rise mt-4" aria-live="polite">{res.correct && <Burst />}<p>{res.explanation}</p><p className="mt-1 text-mute">{res.concept}</p><p className="mt-1 text-mute">Próxima revisão: {new Date(res.due * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p><Button kind="main" className="mt-4" onClick={() => { setRes(null); setPicked(null); onNext(); }}>Continuar</Button></div>}
   </div>;
 }
 export const SaveButtons = ({ path, formats = ["md", "html", "pdf"] }: { path: string; formats?: string[] }) => { const { busy, run } = useAction(); return <>{formats.map((f) => <Button key={f} disabled={busy} onClick={() => run(() => api("GET", `${path}${path.includes("?") ? "&" : "?"}format=${f}`), (r: any) => `Salvo em ${r.path}`)}>Salvar {f.toUpperCase()}</Button>)}</>; };

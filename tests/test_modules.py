@@ -127,6 +127,23 @@ def test_parse_cve_and_attack():
     assert a["techniques"][0]["mitigations"] == ["M"] and a["tactics"][0]["short"] == "tt"
 
 
+def test_attack_in_portuguese():
+    from kalyps import attack_pt as pt
+    from kalyps.challenges import CHALLENGES
+
+    data = {"tactics": [{"id": "TA0006", "name": "Credential Access"}], "techniques": [
+        {"id": "T1110.003", "name": "Password Spraying", "mitigations": ["User Training", "Nova"], "platforms": ["Containers", "Linux"]},
+        {"id": "T9999", "name": "Brand New", "mitigations": [], "platforms": []}]}
+    pt.translate(data)
+    spray, new = data["techniques"]
+    assert data["tactics"][0]["name"] == "Acesso a credenciais"
+    assert (spray["name"], spray["original"], spray["pt"]) == ("Pulverização de senhas", "Password Spraying", True)
+    assert spray["mitigations"] == ["Treinamento de usuários", "Nova"] and spray["platforms"] == ["Contêineres", "Linux"] and spray["watch"]
+    assert (new["name"], new["pt"], new["summary"]) == ("Brand New", False, "")
+    assert all(what.endswith(".") and watch.endswith(".") for what, watch in pt.NOTES.values())
+    assert all(c in CHALLENGES and t in pt.NAMES for c, ts in security.CHALLENGE_TECHNIQUES.items() for t in ts)
+
+
 @pytest.mark.parametrize("scenario", list(security.SCENARIOS))
 def test_purple_starter_rules_teach_tradeoffs(scenario):
     r = security.purple_run(scenario, 1, security.SCENARIOS[scenario][2])

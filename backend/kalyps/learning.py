@@ -280,7 +280,7 @@ def mentor(s: Session, question: str, mode: str) -> dict[str, Any]:
     links = ", ".join(CONCEPTS[r][0] for r in related)
     asked = _tools_in(question)
     tools = asked + [t for t, h in HELP.items() if found[0] in h.concepts and t not in asked]
-    ex = next((c for c in CHALLENGES.values() if sk in c.skills), None)
+    ex = min((c for c in CHALLENGES.values() if sk in c.skills), key=lambda c: c.level, default=None)
     if mode == "professor":
         text = "".join(f"{t}: {HELP[t].what} {HELP[t].when}\n\n" for t in asked[:1]) + f"{title}: {body}" + (f"\n\nConceitos ligados: {links}." if links else "")
         for t in tools[:2]:

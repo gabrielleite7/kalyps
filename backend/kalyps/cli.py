@@ -196,10 +196,15 @@ def cmd_review(a: Any) -> None:
 
 def cmd_challenges(a: Any) -> None:
     if a.acao == "listar":
-        head("Desafios em ambiente isolado")
-        for x in call("GET", "/challenges"):
+        rows = call("GET", "/challenges")
+        head(f"Desafios em ambiente isolado: {sum(x['solved'] > 0 for x in rows)} de {len(rows)} resolvidos")
+        last = ""
+        for x in rows:
+            if x["category"] != last:
+                last = x["category"]
+                print(f"\n  {c(last, 'bold')}  {c(x['about'], 'dim')}")
             state = c("em andamento", "yellow") if x["attempt"] else c(f"resolvido {x['solved']}x", "green") if x["solved"] else ""
-            print(f"  {x['id']:<14}{'●' * x['level']:<4}{x['title']:<30}{c(x['category'], 'dim')}  {state}")
+            print(f"    {x['id']:<14}{x['level_name']:<15}{x['title']:<30}{state}")
         print(c("\n  kalyps desafios abrir <id>", "dim"))
         return
     if not a.id:

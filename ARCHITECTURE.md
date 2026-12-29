@@ -50,7 +50,9 @@ Sete indicadores com pesos padrão 25 (prática), 20 (independência), 15 (conce
 | Dependências Python do sistema no .deb | atualizações de segurança pelo apt e pacote de cerca de 4 MB |
 | bubblewrap para desafios | isola rede e arquivos sem root nem Docker |
 | Radar em SVG próprio, como teia elástica (`lib/web.ts`) | exportação e acessibilidade por eixo; a física guarda só o deslocamento, então em repouso a nota fica na posição exata e o laço de animação para |
-| Animações em CSS (`index.css`) e lente do mouse em `lib/lens.ts`, usada pelo radar e pelo grafo | tudo termina sozinho e não há quadros com a tela parada; "Reduzir animações" desliga tudo |
+| Desafios em `challenges.py` e `labs.py`, com base comum em `labkit.py` | cada desafio gera dados novos, tem corretor próprio, nível (0 a 3) e categoria |
+| ATT&CK traduzido na leitura (`attack_pt.py`) | a lista baixada fica intacta, com o texto oficial sempre acessível |
+| Animações em CSS (`index.css`) e lente do mouse em `lib/lens.ts`, usada pelo radar e pelo grafo | fundo, menu e botões reagem ao cursor em `lib/motion.tsx`; tudo termina sozinho e a tela para de desenhar até um minuto depois do último movimento do mouse; "Reduzir animações" desliga tudo |
 | Ghost text local, sem IA | nenhuma tecla sai do computador |
 
 ## Convivência com o terminal

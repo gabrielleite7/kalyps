@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { polar } from "./format";
-import { makeWeb, onThread, pluck, RINGS, stepWeb } from "./web";
+import { makeWeb, onThread, pluck, RINGS, shock, stepWeb } from "./web";
 
 const settle = (web: ReturnType<typeof makeWeb>) => { let i = 0; while (stepWeb(web) && i < 2000) i++; return i; };
 
@@ -22,3 +22,10 @@ test("puxar um nó arrasta os vizinhos, sem passar do limite, e tudo volta", () 
   expect(onThread(web, 0, 100, 200)[0]).toBeCloseTo(0);
 });
 test("um toque vibra e para, mesmo com só três competências", () => { const web = makeWeb(3, 200, false); pluck(web, 1, 2); expect(stepWeb(web)).toBe(true); expect(settle(web)).toBeLessThan(600); });
+test("um clique solta uma onda para fora e a teia volta ao lugar", () => {
+  const web = makeWeb(20, 200, false);
+  shock(web, 200, [0, 0], 9); stepWeb(web);
+  expect(onThread(web, 0, 50, 200)[1]).toBeLessThan(-100);
+  expect(settle(web)).toBeLessThan(700);
+  expect(onThread(web, 0, 50, 200)[1]).toBeCloseTo(-100);
+});

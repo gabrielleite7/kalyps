@@ -1,6 +1,6 @@
 # KALYPS
 
-Aplicativo para Kali Linux que acompanha seus estudos de cibersegurança a partir do que você realmente pratica no terminal. Ele calcula um radar de 20 competências com base em evidências, explica erros, propõe desafios isolados e organiza pentests, laboratórios e revisões. Tudo em português e com os dados no seu computador.
+Aplicativo para Kali Linux que acompanha seus estudos de cibersegurança a partir do que você realmente pratica no terminal. Ele calcula um radar de 20 competências com base em evidências, explica erros, propõe 70 desafios isolados, do zero ao avançado, e organiza pentests, laboratórios e revisões. Tudo em português e com os dados no seu computador.
 
 ![Radar e recomendações](docs/dashboard.png)
 

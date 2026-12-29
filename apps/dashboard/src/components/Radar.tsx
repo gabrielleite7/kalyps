@@ -5,10 +5,10 @@ import { api } from "../lib/api";
 import { CATEGORY, num, type Point, polar, when } from "../lib/format";
 import { type Skill, useAction, useApi, useStore } from "../lib/store";
 import { aim, type Lens, magnify, makeLens, near, stepLens } from "../lib/lens";
-import { makeWeb, onThread as rest, pluck, RINGS, stepWeb, strand, type Web } from "../lib/web";
+import { makeWeb, onThread as rest, pluck, RINGS, shock, stepWeb, strand, type Web } from "../lib/web";
 import { Button } from "./ui";
 
-const R = 200, REACH = 150, GAIN = 1.5;
+const R = 200, REACH = 185, GAIN = 2.3;
 
 /** Interpola os valores com mola para expandir e retrair o polígono. */
 function useSpring(target: number[], calm: boolean): number[] {
@@ -52,6 +52,9 @@ function useWeb(n: number, calm: boolean) {
   return { web: web.current, lens: lens.current, wake };
 }
 
+/** Mantém o nome ampliado dentro da área visível. `side`: -1 cresce para a esquerda, 1 para a direita, 0 centrado. */
+const inside = (x: number, len: number, edge: number, side: number) => side > 0 ? Math.min(x, edge - len) : side < 0 ? Math.max(x, len - edge) : x;
+
 export default function Radar({ controls = false }: { controls?: boolean }) {
   const { radar, settings, open, last } = useStore();
   const [cats, setCats] = useState<string[]>([]);
@@ -60,6 +63,7 @@ export default function Radar({ controls = false }: { controls?: boolean }) {
   const [zoom, setZoom] = useState(1);
   const [full, setFull] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
+  const [wave, setWave] = useState<{ id: number; at: Point }>({ id: 0, at: [0, 0] });
   const [table, setTable] = useState(false);
   const { busy, run } = useAction();
   const svg = useRef<SVGSVGElement>(null);
@@ -83,26 +87,29 @@ export default function Radar({ controls = false }: { controls?: boolean }) {
   useEffect(() => { if (!full) return; const k = (e: KeyboardEvent) => e.key === "Escape" && setFull(false); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [full]);
 
   const touch = (i: number, force: number) => { if (!calm && i >= 0) { pluck(web, i, force); wake(); } };
-  // de tempos em tempos uma brisa balança a teia, só com a janela à vista e em uso
+  const awake = useRef(performance.now()), past_ = useRef<Point>([0, 0]), speed = useRef(0);
+  // de tempos em tempos uma brisa balança a teia, só com a janela em uso no último minuto
   useEffect(() => {
     if (calm) return;
-    const t = setInterval(() => { if (!document.hidden && document.hasFocus() && !web.grab) { const i = Math.floor(Math.random() * n); for (const d of [-1, 0, 1]) touch((i + d + n) % n, d ? 0.35 : 0.6); } }, 7000);
+    const t = setInterval(() => { if (!document.hidden && document.hasFocus() && !web.grab && performance.now() - awake.current < 60_000) { const i = Math.floor(Math.random() * n); for (const d of [-1, 0, 1]) touch((i + d + n) % n, d ? 0.7 : 1.2); } }, 4500);
     return () => clearInterval(t);
   }, [n, calm, web]);
   // um comando novo faz vibrar os fios das competências que ele praticou
-  useEffect(() => { for (const id of last?.event.skills ?? []) touch(skills.findIndex((s) => s.id === id), 1.6); }, [last?.event.id]);
+  useEffect(() => { for (const id of last?.event.skills ?? []) touch(skills.findIndex((s) => s.id === id), 3); if (last && !calm) { shock(web, R, [0, 0], 4); setWave((w) => ({ id: w.id + 1, at: [0, 0] })); wake(); } }, [last?.event.id]);
   const point = (e: React.PointerEvent): Point => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse()); return [p.x, p.y]; };
   const hold = (e: React.PointerEvent) => {
     drag.current = null;
     if (calm || e.button) return;
     const from = point(e), far = Math.hypot(...from);
-    if (far < 12 || far > R + 24) return;
+    if (far > R + 24) return;
+    shock(web, R, from, 7); setWave((w) => ({ id: w.id + 1, at: from })); wake();
+    if (far < 12) return;
     const axis = Math.round(((Math.atan2(from[1], from[0]) + Math.PI / 2) / (2 * Math.PI)) * n + n) % n;
     drag.current = { from, moved: false };
     web.grab = { axis, ring: Math.max(1, Math.min(RINGS, Math.round((far / R) * RINGS))), to: [0, 0] };
   };
   const pull = (e: React.PointerEvent) => {
-    if (!calm) { aim(lens, point(e)); wake(); }
+    if (!calm) { const p = point(e); awake.current = performance.now(); speed.current = Math.hypot(p[0] - past_.current[0], p[1] - past_.current[1]); past_.current = p; aim(lens, p); wake(); }
     if (!drag.current || !web.grab) return;
     const [x, y] = point(e), to: Point = [x - drag.current.from[0], y - drag.current.from[1]];
     if (!drag.current.moved && Math.hypot(...to) < 5) return;
@@ -115,6 +122,7 @@ export default function Radar({ controls = false }: { controls?: boolean }) {
 
   const source = () => {
     const copy = svg.current!.cloneNode(true) as SVGSVGElement;
+    copy.querySelectorAll(".wave, .pulse").forEach((x) => x.remove());
     copy.setAttribute("xmlns", "http://www.w3.org/2000/svg"); copy.setAttribute("width", "1736"); copy.setAttribute("height", "1280"); copy.setAttribute("viewBox", "-380 -280 760 560");
     const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     for (const [k, v] of Object.entries({ x: "-380", y: "-280", width: "760", height: "560", fill: "#05070A" })) bg.setAttribute(k, v);
@@ -145,12 +153,13 @@ export default function Radar({ controls = false }: { controls?: boolean }) {
     </div>}
     {table ? <div className="overflow-auto"><table className="w-full"><thead><tr><th>Competência</th><th>Demonstrado</th><th>Possível até</th><th>Confiança</th><th>Evidências</th><th>Última atividade</th></tr></thead><tbody>{skills.map((s) => <tr key={s.id}><td><button type="button" className="text-link hover:underline" onClick={() => open(s.id)}>{s.name}</button></td><td>{s.score === null ? "Ainda não avaliado" : num(s.score)}</td><td>{s.upper === null ? "" : num(s.upper)}</td><td>{Math.round(s.confidence * 100)}%</td><td>{s.evidence_count}</td><td>{when(s.last)}</td></tr>)}</tbody></table></div>
       : <div className="relative min-h-0 flex-1" onWheel={(e) => { if (e.ctrlKey || controls) setZoom((z) => Math.max(1, Math.min(3, z - e.deltaY / 600))); }}>
-        <svg ref={svg} viewBox={`${-w / 2} ${-h / 2} ${w} ${h}`} className={`h-full max-h-full w-full select-none ${calm ? "" : "cursor-grab active:cursor-grabbing"}`} onPointerDown={hold} onPointerMove={pull} onPointerUp={release} onPointerCancel={release} onPointerLeave={leave} role="group" aria-label="Radar de competências, de 0 a 100">
+        <svg ref={svg} viewBox={`${-w / 2} ${-h / 2} ${w} ${h}`} className={`h-full max-h-full w-full select-none overflow-visible ${calm ? "" : "cursor-grab active:cursor-grabbing"}`} onPointerDown={hold} onPointerMove={pull} onPointerUp={release} onPointerCancel={release} onPointerLeave={leave} role="group" aria-label="Radar de competências, de 0 a 100">
           <defs><radialGradient id="fill"><stop offset="0" stopColor="#2563EB" stopOpacity=".25" /><stop offset="1" stopColor="#00E5FF" stopOpacity=".38" /></radialGradient><filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="3" /></filter>{lens.s > 0 && <radialGradient id="lens" gradientUnits="userSpaceOnUse" cx={lens.x} cy={lens.y} r={REACH}><stop offset="0" stopColor="#00E5FF" stopOpacity={0.95 * lens.s} /><stop offset=".45" stopColor="#3B82F6" stopOpacity={0.6 * lens.s} /><stop offset="1" stopColor="#2563EB" stopOpacity="0" /></radialGradient>}</defs>
           <g fill="none" stroke="#4d668f" opacity={focus === null ? 1 : 0.65}>
             {mesh.map((d, k) => <path key={k} d={d} strokeWidth={k % 2 ? 1 : 0.7} strokeOpacity={k % 2 ? 0.85 : 0.4} />)}
             {skills.map((s, i) => <path key={s.id} d={spokes[i]} strokeOpacity={0.7} />)}
           </g>
+          {wave.id > 0 && !calm && [0, 1].map((k) => <circle key={`${wave.id}${k}`} className="wave" cx={wave.at[0]} cy={wave.at[1]} r={R * 0.7} style={{ animationDelay: `${k * 0.13}s` }} fill="none" stroke={k ? "#3B82F6" : "#00E5FF"} strokeWidth={2} />)}
           {lens.s > 0 && <path d={mesh.join("") + spokes.join("")} fill="none" stroke="url(#lens)" strokeWidth={1.4 + 1.2 * lens.s} />}
           {[25, 50, 75, 100].map((v) => { const [x, y] = onThread(web, 0, v, R); return <text key={v} x={x + 4} y={y + 11} fontSize={9} fill="#93a1b5">{v}</text>; })}
           <path d={thread(upper)} fill="#2563EB" fillOpacity={0.05} stroke="#2563EB" strokeOpacity={0.4} strokeDasharray="2 4" />
@@ -158,14 +167,14 @@ export default function Radar({ controls = false }: { controls?: boolean }) {
           <path d={thread(values)} fill="url(#fill)" stroke="#00E5FF" strokeWidth={2} strokeLinejoin="round" />
           {skills.map((s, i) => {
             const [px, py] = onThread(web, i, values[i], R), [ex, ey] = onThread(web, i, 100, R), [hx, hy] = polar(i, n, R), [ox, oy] = polar(i, n, 16);
-            const far = 1 + near(lens, rest(web, i, 100, R), REACH * 0.8) * 0.6, lx = ex + ox * far, ly = ey + oy * far, size = near(lens, rest(web, i, 100, R), REACH * 0.8), left = hx < -8, mid = Math.abs(hx) <= 8, on = focus === i, color = CATEGORY[s.category];
-            return <g key={s.id} tabIndex={0} role="button" aria-label={`${s.name}: ${s.score === null ? "ainda não avaliado" : num(s.score)}`} opacity={focus === null || on ? 1 : 0.55 + 0.45 * Math.min(1, size * 3)} className="cursor-pointer outline-none" onMouseEnter={() => { setHover(i); if (!web.grab) touch(i, 0.7); }} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} onClick={() => pick(s.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(s.id); } }}>
+            const far = 1 + near(lens, rest(web, i, 100, R), REACH * 0.8) * 1.2, lx = ex + ox * far, ly = ey + oy * far, size = near(lens, rest(web, i, 100, R), REACH * 0.8), left = hx < -8, mid = Math.abs(hx) <= 8, on = focus === i, color = CATEGORY[s.category];
+            return <g key={s.id} tabIndex={0} role="button" aria-label={`${s.name}: ${s.score === null ? "ainda não avaliado" : num(s.score)}`} opacity={focus === null || on ? 1 : 0.55 + 0.45 * Math.min(1, size * 3)} className="cursor-pointer outline-none" onMouseEnter={() => { setHover(i); if (!web.grab) touch(i, Math.min(3.2, 1 + speed.current * 0.09)); }} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} onClick={() => pick(s.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(s.id); } }}>
               <path d={`M0 0L${polar(i - 0.5, n, R + 8).join(" ")}L${polar(i + 0.5, n, R + 8).join(" ")}Z`} fill="#00E5FF" fillOpacity={0} />
               {on && <><path d={spokes[i]} fill="none" stroke="#00E5FF" strokeOpacity={0.45} strokeWidth={1.5} /><path d={spokes[i]} className="pulse" pathLength={100} fill="none" stroke="#CFFAFF" strokeWidth={2.5} strokeLinecap="round" /></>}
-              {s.score !== null && <><circle cx={px} cy={py} r={8} fill="#00E5FF" opacity={on ? 0.8 : 0.4} filter="url(#glow)" /><circle cx={px} cy={py} r={4.5 + (on ? 2 : 0) + near(lens, [px, py], REACH) * 3.5} fill="#00E5FF" stroke="#05070A" strokeWidth={2} /></>}
-              {size > 0.02 && <circle cx={ex} cy={ey} r={6 + size * 22} fill={color} opacity={size * 0.28} />}
-              <circle cx={ex} cy={ey} r={(on ? 6 : 5) + size * 10} fill={s.score === null ? "#0B1018" : color} stroke={color} strokeWidth={1.5} />
-              <text x={lx} y={ly + (mid ? (hy < 0 ? -2 : 8) : 4)} textAnchor={mid ? "middle" : left ? "end" : "start"} fontSize={11 + size * 9} fontWeight={on ? 600 : 400} fill={s.score === null ? "#93a1b5" : "#F1F5F9"}>{s.name}</text>
+              {s.score !== null && <><circle cx={px} cy={py} r={8} fill="#00E5FF" opacity={on ? 0.8 : 0.4} filter="url(#glow)" /><circle cx={px} cy={py} r={4.5 + (on ? 2 : 0) + near(lens, [px, py], REACH) * 6} fill="#00E5FF" stroke="#05070A" strokeWidth={2} /></>}
+              {size > 0.02 && <circle cx={ex} cy={ey} r={6 + size * 34} fill={color} opacity={size * 0.28} />}
+              <circle cx={ex} cy={ey} r={(on ? 6 : 5) + size * 15} fill={s.score === null ? "#0B1018" : color} stroke={color} strokeWidth={1.5} />
+              <text x={inside(lx, s.name.length * (11 + size * 12) * 0.62, w / 2 + 18, mid ? 0 : left ? -1 : 1)} y={ly + (mid ? (hy < 0 ? -2 : 8) : 4)} textAnchor={mid ? "middle" : left ? "end" : "start"} fontSize={11 + size * 12} fontWeight={on ? 600 : 400} fill={s.score === null ? "#93a1b5" : "#F1F5F9"}>{s.name}</text>
             </g>;
           })}
         </svg>

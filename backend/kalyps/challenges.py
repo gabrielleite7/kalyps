@@ -11,10 +11,7 @@ import random
 import re
 import shutil
 import stat
-import subprocess
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -24,47 +21,9 @@ from sqlalchemy.orm import Session
 from . import paths
 from .catalog import SKILLS
 from .db import Attempt
+from .labkit import Challenge, Check, Expected, check_answer, check_lines, run_student, sandbox
+from .labs import LABS
 from .scoring import add_evidence, refresh
-
-Expected = dict[str, Any]
-Check = tuple[bool, str]
-
-
-@dataclass(frozen=True)
-class Challenge:
-    title: str
-    category: str
-    level: int
-    skills: tuple[str, ...]
-    goal: str
-    done: str
-    hints: tuple[str, ...]
-    explain: str
-    setup: Callable[[Path, random.Random], Expected]
-    check: Callable[[Path, Expected], Check]
-    requires: str = "Terminal básico"
-
-
-def _answer(d: Path) -> str:
-    f = d / "resposta.txt"
-    if f.is_symlink() or not f.is_file() or f.stat().st_size > 10_000:
-        return ""
-    return f.read_text(errors="replace").strip()
-
-
-def _check_answer(d: Path, exp: Expected) -> Check:
-    got = _answer(d)
-    if not got:
-        return False, "Grave sua resposta em resposta.txt."
-    return (True, "Resposta correta.") if got.lower() == str(exp["answer"]).lower() else (False, "A resposta ainda não está correta.")
-
-
-def _check_lines(d: Path, exp: Expected) -> Check:
-    got = {ln.strip() for ln in _answer(d).splitlines() if ln.strip()}
-    want = set(exp["lines"])
-    if not got:
-        return False, "Grave um item por linha em resposta.txt."
-    return (True, "Lista correta.") if got == want else (False, f"{len(got & want)} de {len(want)} itens corretos e {len(got - want)} a mais.")
 
 
 def _ip(r: random.Random) -> str:
@@ -148,32 +107,6 @@ def _s_http(d: Path, r: random.Random) -> Expected:
     return {"lines": missing}
 
 
-def sandbox(lab: Path, argv: list[str], interactive: bool = False) -> list[str]:
-    ro: list[str] = []
-    for p in ("/bin", "/sbin", "/lib", "/lib64"):
-        if os.path.islink(p):
-            ro += ["--symlink", os.readlink(p), p]
-        elif os.path.isdir(p):
-            ro += ["--ro-bind", p, p]
-    for p in ("/etc/alternatives", "/etc/ld.so.cache", "/etc/passwd", "/etc/group", "/etc/zsh", "/etc/bash.bashrc", "/etc/terminfo"):
-        ro += ["--ro-bind-try", p, p]
-    return [
-        "bwrap", "--unshare-all", "--die-with-parent", *([] if interactive else ["--new-session"]), "--ro-bind", "/usr", "/usr", *ro,
-        "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/home/aluno", "--bind", str(lab), "/home/aluno/lab", "--chdir", "/home/aluno/lab",
-        "--clearenv", "--setenv", "HOME", "/home/aluno", "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "--setenv", "LANG", "C.UTF-8",
-        "--setenv", "TERM", os.environ.get("TERM", "xterm-256color"), "--setenv", "PS1", "[kalyps-lab] \\w $ ", *argv]
-
-
-def _run_student(d: Path, argv: list[str], stdin: str) -> tuple[str, str]:
-    try:
-        r = subprocess.run(sandbox(d, argv), input=stdin, capture_output=True, text=True, errors="replace", timeout=8)
-    except subprocess.TimeoutExpired:
-        return "", "Seu programa passou de 8 segundos."
-    except OSError as exc:
-        return "", f"O isolamento (bubblewrap) não iniciou: {exc}"
-    return r.stdout, (r.stderr.strip().splitlines() or [""])[-1][:300] if r.returncode else ""
-
-
 def _s_python(d: Path, _: random.Random) -> Expected:
     (d / "LEIA.txt").write_text("Crie contador.py. Ele lê linhas 'usuario;acao' da entrada padrão, ignora linhas inválidas\n(sem exatamente um ';') e imprime 'usuario total', do maior total para o menor; empates em ordem alfabética.\n")
     return {}
@@ -191,7 +124,7 @@ def _c_python(d: Path, _: Expected) -> Check:
         if row.count(";") == 1:
             count[row.split(";")[0]] = count.get(row.split(";")[0], 0) + 1
     want = [f"{u} {n}" for u, n in sorted(count.items(), key=lambda x: (-x[1], x[0]))]
-    out, err = _run_student(d, ["python3", "contador.py"], "\n".join(rows) + "\n")
+    out, err = run_student(d, ["python3", "contador.py"], "\n".join(rows) + "\n")
     if err:
         return False, f"O programa falhou: {err}"
     return (True, "Saída correta com dados novos.") if out.split("\n")[:-1] == want or out.strip().split("\n") == want else (False, "A saída não corresponde ao esperado para os dados de teste.")
@@ -206,7 +139,7 @@ def _c_bash(d: Path, _: Expected) -> Check:
     if not (d / "verifica.sh").is_file():
         return False, "O arquivo verifica.sh ainda não existe."
     script = 'mkdir -p "/tmp/um dir"; : > "/tmp/um arq"; for p in "/tmp/um dir" "/tmp/um arq" "/tmp/nada aqui"; do bash verifica.sh "$p"; echo "=$?"; done'
-    out, err = _run_student(d, ["bash", "-c", script], "")
+    out, err = run_student(d, ["bash", "-c", script], "")
     if out.split() == ["diretorio", "=0", "arquivo", "=0", "inexistente", "=1"]:
         return True, "O script tratou os três casos, inclusive caminhos com espaço."
     return False, f"Resultado diferente do esperado. {err}".strip()
@@ -260,21 +193,39 @@ def _s_review(d: Path, r: random.Random) -> Expected:
     return {"lines": [str(i) for i, ln in enumerate(code, 1) if "{nome}" in ln or "shell=True" in ln]}
 
 
-CHALLENGES: dict[str, Challenge] = {
-    "permissoes": Challenge("Cofre de permissões", "Permissões Linux", 1, ("linux",), "Ajuste: chave.txt só o dono lê e escreve; publico.txt o dono escreve e todos leem; backup.sh o dono tudo, o grupo lê e executa, outros nada.", "Os três modos exatos.", ("Some r=4, w=2 e x=1 para cada classe.", "chave.txt precisa de rw para o dono e nada para os demais.", "Os modos são três algarismos: dono, grupo, outros. backup.sh começa com 7 e termina com 0."), "chmod 600 chave.txt, chmod 644 publico.txt e chmod 750 backup.sh aplicam o menor privilégio a cada arquivo.", _s_perm, _c_perm),
-    "arquivos": Challenge("Agulha no palheiro", "Manipulação de arquivos", 1, ("linux", "bash"), "Em dados/, liste em resposta.txt o nome (sem caminho) de todo arquivo .log maior que 2000 bytes.", "Lista exata, um nome por linha.", ("find filtra por nome, tipo e tamanho.", "-size usa sufixos: 'c' significa bytes e '+' significa maior que.", "-printf '%f\\n' imprime só o nome."), "find dados -type f -name '*.log' -size +2000c -printf '%f\\n' > resposta.txt", _s_files, _check_lines),
-    "regex": Challenge("Chamados válidos", "Expressões regulares", 2, ("bash",), "Em chamados.txt, extraia os identificadores no formato INC-AAAA-NNNN (ano com 4 dígitos, número com 4 dígitos), sem duplicatas.", "Somente os identificadores válidos.", ("grep -o imprime só o trecho que casou.", "Use {4} para exigir quatro dígitos.", "\\b evita casar no meio de outra palavra."), "grep -oE '\\bINC-[0-9]{4}-[0-9]{4}\\b' chamados.txt | sort -u > resposta.txt", _s_regex, _check_lines),
-    "logs": Challenge("Quem está insistindo?", "Análise de logs", 2, ("blue", "bash"), "Em auth.log, descubra o IP com mais falhas de senha.", "O IP em resposta.txt.", ("Separe primeiro só as falhas.", "Extraia o campo do IP e conte ocorrências.", "sort | uniq -c | sort -rn ordena por contagem."), "grep 'Failed password' auth.log | grep -oE '([0-9]+\\.){3}[0-9]+' | sort | uniq -c | sort -rn | head -1", _s_logs, _check_answer),
-    "cidr": Challenge("Recorte de rede", "Redes", 2, ("redes",), "Leia enunciado.txt e calcule rede, broadcast e quantidade de hosts utilizáveis.", "Três valores separados por espaço.", ("O prefixo diz quantos bits são de rede.", "Tamanho do bloco = 2^(32 - prefixo).", "A rede é o múltiplo do bloco igual ou abaixo do último octeto."), "Com os bits de host em zero obtém-se a rede; em um, o broadcast. Hosts = 2^bits - 2.", _s_cidr, _check_answer),
-    "dns": Challenge("Rota do correio", "DNS", 2, ("protocolos",), "Pela zona.txt, qual IPv4 recebe os e-mails de lab.test preferencialmente?", "O IPv4 em resposta.txt.", ("Procure os registros MX.", "Menor número de prioridade é preferido.", "O nome encontrado é um CNAME: siga até o registro A."), "MX 10 correio, correio é CNAME de servidor7, e servidor7 tem o registro A.", _s_dns, _check_answer),
-    "http": Challenge("Cookie desprotegido", "HTTP", 2, ("web", "protocolos"), "Em resposta_http.txt, quais atributos de proteção faltam no cookie? Opções: HttpOnly, Secure, SameSite.", "Um atributo por linha em resposta.txt.", ("Leia o cabeçalho Set-Cookie.", "Os atributos vêm depois do valor, separados por ponto e vírgula."), "HttpOnly bloqueia leitura por script, Secure exige HTTPS e SameSite limita o envio entre sites.", _s_http, _check_lines),
+_CORE: dict[str, Challenge] = {
+    "permissoes": Challenge("Cofre de permissões", "Terminal Linux", 1, ("linux",), "Ajuste: chave.txt só o dono lê e escreve; publico.txt o dono escreve e todos leem; backup.sh o dono tudo, o grupo lê e executa, outros nada.", "Os três modos exatos.", ("Some r=4, w=2 e x=1 para cada classe.", "chave.txt precisa de rw para o dono e nada para os demais.", "Os modos são três algarismos: dono, grupo, outros. backup.sh começa com 7 e termina com 0."), "chmod 600 chave.txt, chmod 644 publico.txt e chmod 750 backup.sh aplicam o menor privilégio a cada arquivo.", _s_perm, _c_perm),
+    "arquivos": Challenge("Agulha no palheiro", "Terminal Linux", 1, ("linux", "bash"), "Em dados/, liste em resposta.txt o nome (sem caminho) de todo arquivo .log maior que 2000 bytes.", "Lista exata, um nome por linha.", ("find filtra por nome, tipo e tamanho.", "-size usa sufixos: 'c' significa bytes e '+' significa maior que.", "-printf '%f\\n' imprime só o nome."), "find dados -type f -name '*.log' -size +2000c -printf '%f\\n' > resposta.txt", _s_files, check_lines),
+    "regex": Challenge("Chamados válidos", "Texto e busca", 2, ("bash",), "Em chamados.txt, extraia os identificadores no formato INC-AAAA-NNNN (ano com 4 dígitos, número com 4 dígitos), sem duplicatas.", "Somente os identificadores válidos.", ("grep -o imprime só o trecho que casou.", "Use {4} para exigir quatro dígitos.", "\\b evita casar no meio de outra palavra."), "grep -oE '\\bINC-[0-9]{4}-[0-9]{4}\\b' chamados.txt | sort -u > resposta.txt", _s_regex, check_lines),
+    "logs": Challenge("Quem está insistindo?", "Blue Team e SOC", 2, ("blue", "bash"), "Em auth.log, descubra o IP com mais falhas de senha.", "O IP em resposta.txt.", ("Separe primeiro só as falhas.", "Extraia o campo do IP e conte ocorrências.", "sort | uniq -c | sort -rn ordena por contagem."), "grep 'Failed password' auth.log | grep -oE '([0-9]+\\.){3}[0-9]+' | sort | uniq -c | sort -rn | head -1", _s_logs, check_answer),
+    "cidr": Challenge("Recorte de rede", "Redes", 2, ("redes",), "Leia enunciado.txt e calcule rede, broadcast e quantidade de hosts utilizáveis.", "Três valores separados por espaço.", ("O prefixo diz quantos bits são de rede.", "Tamanho do bloco = 2^(32 - prefixo).", "A rede é o múltiplo do bloco igual ou abaixo do último octeto."), "Com os bits de host em zero obtém-se a rede; em um, o broadcast. Hosts = 2^bits - 2.", _s_cidr, check_answer),
+    "dns": Challenge("Rota do correio", "Redes", 2, ("protocolos",), "Pela zona.txt, qual IPv4 recebe os e-mails de lab.test preferencialmente?", "O IPv4 em resposta.txt.", ("Procure os registros MX.", "Menor número de prioridade é preferido.", "O nome encontrado é um CNAME: siga até o registro A."), "MX 10 correio, correio é CNAME de servidor7, e servidor7 tem o registro A.", _s_dns, check_answer),
+    "http": Challenge("Cookie desprotegido", "Segurança Web", 2, ("web", "protocolos"), "Em resposta_http.txt, quais atributos de proteção faltam no cookie? Opções: HttpOnly, Secure, SameSite.", "Um atributo por linha em resposta.txt.", ("Leia o cabeçalho Set-Cookie.", "Os atributos vêm depois do valor, separados por ponto e vírgula."), "HttpOnly bloqueia leitura por script, Secure exige HTTPS e SameSite limita o envio entre sites.", _s_http, check_lines),
     "python": Challenge("Contador de eventos", "Python", 3, ("python", "problemas"), "Crie contador.py conforme LEIA.txt.", "O programa é executado com dados novos a cada verificação.", ("Percorra sys.stdin linha a linha.", "collections.Counter faz a contagem.", "Ordene com key=lambda x: (-x[1], x[0])."), "Validar a linha antes de contar evita que entrada malformada derrube a ferramenta.", _s_python, _c_python),
-    "bash": Challenge("Verificador de caminhos", "Bash", 2, ("bash", "problemas"), "Crie verifica.sh conforme LEIA.txt.", "O script é testado com caminhos que contêm espaços.", ("Os testes -f e -d distinguem arquivo e diretório.", "Use sempre \"$1\" entre aspas.", "exit 1 define o código de saída."), "if [ -f \"$1\" ]; then echo arquivo; elif [ -d \"$1\" ]; then echo diretorio; else echo inexistente; exit 1; fi", _s_bash, _c_bash),
-    "sshd": Challenge("Endurecendo o SSH", "Configuração segura", 2, ("engenharia", "blue"), "Corrija sshd_config: sem root, sem senha, sem senha vazia, sem X11 e no máximo 4 tentativas, mantendo a autenticação por chave.", "Todas as diretivas corretas.", ("As diretivas usam yes ou no.", "O sshd considera a primeira ocorrência de cada diretiva.", "MaxAuthTries deve ser 4 ou menos."), "Autenticação somente por chave elimina força bruta de senha; negar root reduz o impacto.", _s_config, _c_config),
-    "monitor": Challenge("Processo disfarçado", "Monitoramento", 2, ("blue", "soc"), "Em processos.txt, qual PID é o mais suspeito?", "O PID em resposta.txt.", ("Observe o caminho do executável.", "Threads do kernel não executam a partir de /tmp.",), "kworker é nome de thread do kernel. Um binário com esse nome em diretório oculto de /tmp, com CPU alta, é disfarce (ATT&CK T1036).", _s_monitor, _check_answer),
-    "incidente": Challenge("Madrugada agitada", "Investigação de incidentes", 3, ("soc", "forense"), "Em linha_do_tempo.log, identifique a conta comprometida e o IP de origem.", "conta e IP separados por espaço em resposta.txt.", ("Procure sucesso logo depois de várias falhas.", "Veja o que a conta fez em seguida.",), "Falhas repetidas, um sucesso da mesma origem e criação de usuário indicam força bruta seguida de persistência (T1110, T1136).", _s_incident, _check_answer),
-    "revisao": Challenge("Olho no código", "Revisão de código", 3, ("devsec", "web"), "Em app.py, liste os números das linhas com injeção.", "Um número por linha em resposta.txt.", ("Há funções seguras e inseguras lado a lado; compare.", "Procure entrada concatenada em SQL e em comando do shell."), "Use consulta parametrizada no SQL e lista de argumentos sem shell no subprocess.", _s_review, _check_lines),
+    "bash": Challenge("Verificador de caminhos", "Scripts em Bash", 2, ("bash", "problemas"), "Crie verifica.sh conforme LEIA.txt.", "O script é testado com caminhos que contêm espaços.", ("Os testes -f e -d distinguem arquivo e diretório.", "Use sempre \"$1\" entre aspas.", "exit 1 define o código de saída."), "if [ -f \"$1\" ]; then echo arquivo; elif [ -d \"$1\" ]; then echo diretorio; else echo inexistente; exit 1; fi", _s_bash, _c_bash),
+    "sshd": Challenge("Endurecendo o SSH", "Configuração e nuvem", 2, ("engenharia", "blue"), "Corrija sshd_config: sem root, sem senha, sem senha vazia, sem X11 e no máximo 4 tentativas, mantendo a autenticação por chave.", "Todas as diretivas corretas.", ("As diretivas usam yes ou no.", "O sshd considera a primeira ocorrência de cada diretiva.", "MaxAuthTries deve ser 4 ou menos."), "Autenticação somente por chave elimina força bruta de senha; negar root reduz o impacto.", _s_config, _c_config),
+    "monitor": Challenge("Processo disfarçado", "Blue Team e SOC", 2, ("blue", "soc"), "Em processos.txt, qual PID é o mais suspeito?", "O PID em resposta.txt.", ("Observe o caminho do executável.", "Threads do kernel não executam a partir de /tmp.",), "kworker é nome de thread do kernel. Um binário com esse nome em diretório oculto de /tmp, com CPU alta, é disfarce (ATT&CK T1036).", _s_monitor, check_answer),
+    "incidente": Challenge("Madrugada agitada", "Blue Team e SOC", 3, ("soc", "forense"), "Em linha_do_tempo.log, identifique a conta comprometida e o IP de origem.", "conta e IP separados por espaço em resposta.txt.", ("Procure sucesso logo depois de várias falhas.", "Veja o que a conta fez em seguida.",), "Falhas repetidas, um sucesso da mesma origem e criação de usuário indicam força bruta seguida de persistência (T1110, T1136).", _s_incident, check_answer),
+    "revisao": Challenge("Olho no código", "Código seguro", 3, ("devsec", "web"), "Em app.py, liste os números das linhas com injeção.", "Um número por linha em resposta.txt.", ("Há funções seguras e inseguras lado a lado; compare.", "Procure entrada concatenada em SQL e em comando do shell."), "Use consulta parametrizada no SQL e lista de argumentos sem shell no subprocess.", _s_review, check_lines),
 }
+
+LEVELS = ("Do zero", "Iniciante", "Intermediário", "Avançado")
+# ordem de estudo; dentro de cada categoria, do mais simples ao mais difícil
+CATEGORIES = {
+    "Terminal Linux": "Navegar, organizar e proteger arquivos.",
+    "Texto e busca": "Achar e resumir informação em arquivos grandes.",
+    "Scripts em Bash": "Automatizar tarefas do terminal.",
+    "Python": "Programar pequenas ferramentas.",
+    "Redes": "Endereços, portas, rotas e tráfego.",
+    "Segurança Web": "Como a web funciona e onde ela falha.",
+    "Criptografia e codificação": "Codificar, conferir e decifrar.",
+    "Blue Team e SOC": "Encontrar ataques em registros.",
+    "Forense": "Examinar arquivos sem alterar a evidência.",
+    "Código seguro": "Achar e corrigir falhas em programas.",
+    "Configuração e nuvem": "Fechar o que ficou aberto.",
+    "Reconhecimento e pentest": "Ler varreduras, priorizar e relatar.",
+}
+CHALLENGES: dict[str, Challenge] = dict(sorted({**_CORE, **LABS}.items(), key=lambda kv: (list(CATEGORIES).index(kv[1].category), kv[1].level)))
 
 
 def lab_dir(attempt_id: int) -> Path:
@@ -295,7 +246,7 @@ def listing(s: Session) -> list[dict[str, Any]]:
     for cid, c in CHALLENGES.items():
         mine = [a for a in attempts if a.challenge == cid]
         live = next((a for a in reversed(mine) if a.status == "ativo"), None)
-        out.append({"id": cid, "title": c.title, "category": c.category, "level": c.level, "skills": [SKILLS[k][0] for k in c.skills], "goal": c.goal, "done": c.done, "requires": c.requires,
+        out.append({"id": cid, "title": c.title, "category": c.category, "level": c.level, "level_name": LEVELS[c.level], "about": CATEGORIES[c.category], "skills": [SKILLS[k][0] for k in c.skills], "goal": c.goal, "done": c.done, "requires": c.requires,
                     "hints_total": len(c.hints), "solved": sum(a.status == "concluido" for a in mine), "attempt": describe(live) if live else None})
     return out
 
@@ -357,9 +308,9 @@ def check(s: Session, attempt_id: int) -> dict[str, Any]:
     if ok:
         at.status, at.finished_at = "concluido", time.time()
         for skill in dict.fromkeys((*c.skills, "problemas")):
-            add_evidence(s, skill, "validado", 1.0, at.challenge, "desafio", at.id, f"Desafio '{c.title}' validado", c.level)
+            add_evidence(s, skill, "validado", 1.0, at.challenge, "desafio", at.id, f"Desafio '{c.title}' validado", max(c.level, 0.5))
             independent = 1 - at.hints_used / (len(c.hints) + 1)
-            add_evidence(s, skill, "independencia", independent, at.challenge, "desafio", at.id, f"'{c.title}' com {at.hints_used} pista(s)", c.level / 2)
+            add_evidence(s, skill, "independencia", independent, at.challenge, "desafio", at.id, f"'{c.title}' com {at.hints_used} pista(s)", max(c.level, 0.5) / 2)
         changes = refresh(s, {*c.skills, "problemas"}, f"desafio: {c.title}")
         shutil.rmtree(lab_dir(at.id), ignore_errors=True)
     return {"ok": ok, "message": message, "attempt": describe(at), "changes": changes}
