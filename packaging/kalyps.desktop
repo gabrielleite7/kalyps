@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=KALYPS
+GenericName=Aprendizado de cibersegurança
+Comment=Radar de competências, mentor e laboratório a partir da sua prática real
+Exec=kalyps-desktop
+Icon=kalyps
+Terminal=false
+Categories=Education;Security;
+Keywords=segurança;pentest;ctf;linux;radar;estudo;
+StartupWMClass=kalyps-desktop
+StartupNotify=true

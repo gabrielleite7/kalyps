@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Permissões mínimas das janelas do KALYPS",
+  "windows": ["main", "island"],
+  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-set-size", "core:window:allow-hide", "notification:default"]
+}

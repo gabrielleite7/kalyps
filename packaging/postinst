@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    if command -v py3compile >/dev/null; then py3compile -p kalyps /usr/lib/kalyps || true; fi
+    echo "KALYPS instalado. Para integrar ao seu ZSH, execute como usuário comum: kalyps setup --zsh"
+fi

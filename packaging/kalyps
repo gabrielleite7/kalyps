@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -PE
+import sys
+
+sys.path.insert(0, "/usr/lib/kalyps")
+
+from kalyps.cli import main
+
+sys.exit(main())

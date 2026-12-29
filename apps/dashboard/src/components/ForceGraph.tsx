@@ -1,0 +1,62 @@
+import * as d3 from "d3";
+import { useEffect, useRef } from "react";
+import { useStore } from "../lib/store";
+
+export type GNode = { id: string; name: string; r: number; color: string; dim?: boolean; [k: string]: any };
+
+/** Grafo com física em canvas: zoom, arraste e destaque das conexões do nó sob o cursor. */
+export default function ForceGraph({ nodes, links, onPick, find }: { nodes: GNode[]; links: { source: string; target: string }[]; onPick: (n: GNode) => void; find?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const memory = useRef(new Map<string, { x: number; y: number }>());
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  const query = useRef(find);
+  query.current = find?.toLowerCase();
+  const paint = useRef<() => void>(() => undefined);
+  const calm = useStore((s) => s.settings?.ui.reduced_motion);
+  useEffect(() => paint.current(), [find]);
+  useEffect(() => {
+    const canvas = ref.current!, ctx = canvas.getContext("2d")!;
+    const N: any[] = nodes.map((n) => ({ ...n, ...memory.current.get(n.id) }));
+    const L: any[] = links.map((l) => ({ ...l }));
+    const near = new Map<string, Set<string>>(N.map((n) => [n.id, new Set([n.id])]));
+    for (const l of links) { near.get(l.source)?.add(l.target); near.get(l.target)?.add(l.source); }
+    let t = d3.zoomIdentity, hover: any = null, w = 0, h = 0, touched = false;
+    const fit = () => {
+      if (touched || !N.length || !w) return;
+      const [x0, x1] = d3.extent(N, (n) => n.x) as number[], [y0, y1] = d3.extent(N, (n) => n.y) as number[];
+      const k = Math.min(1.6, (w - 90) / (x1 - x0 + 1), (h - 70) / (y1 - y0 + 1));
+      t = d3.zoomIdentity.translate((w - k * (x0 + x1)) / 2, (h - k * (y0 + y1)) / 2).scale(k);
+      (canvas as any).__zoom = t;
+    };
+    const draw = () => {
+      fit();
+      const dpr = devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); ctx.translate(t.x, t.y); ctx.scale(t.k, t.k);
+      const q = query.current, lit = (n: any) => hover ? near.get(hover.id)!.has(n.id) : q ? n.name.toLowerCase().includes(q) : true;
+      for (const l of L) { const on = hover ? l.source.id === hover.id || l.target.id === hover.id : !q; ctx.strokeStyle = hover && on ? "#00E5FF" : "#33455f"; ctx.globalAlpha = on ? (hover ? 0.8 : 0.45) : 0.08; ctx.lineWidth = 1 / t.k; ctx.beginPath(); ctx.moveTo(l.source.x, l.source.y); ctx.lineTo(l.target.x, l.target.y); ctx.stroke(); }
+      for (const n of N) {
+        ctx.globalAlpha = lit(n) ? 1 : 0.15; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 7);
+        if (n.dim) { ctx.fillStyle = "#0B1018"; ctx.fill(); ctx.strokeStyle = n.color; ctx.lineWidth = 1.5; ctx.stroke(); } else { ctx.fillStyle = n.color; ctx.fill(); }
+      }
+      ctx.textAlign = "center"; ctx.fillStyle = "#F1F5F9"; ctx.font = `${11 / Math.max(t.k, 0.8)}px Inter`;
+      for (const n of N) if (lit(n) && (t.k > 1.1 || n.r > 8 || hover || q)) { ctx.globalAlpha = n.dim && !hover && !q ? 0.6 : 1; ctx.fillText(n.name, n.x, n.y + n.r + 12 / Math.max(t.k, 0.8)); }
+      ctx.globalAlpha = 1;
+    };
+    paint.current = draw;
+    const sim = d3.forceSimulation(N).force("link", d3.forceLink(L).id((d: any) => d.id).distance(52).strength(0.5)).force("charge", d3.forceManyBody().strength(-130)).force("x", d3.forceX().strength(0.05)).force("y", d3.forceY().strength(0.07)).force("hit", d3.forceCollide((d: any) => d.r + 6))
+      .on("tick", () => { for (const n of N) memory.current.set(n.id, { x: n.x, y: n.y }); draw(); });
+    if (calm) { sim.stop(); sim.tick(250); }
+    const at = (e: any) => { const b = canvas.getBoundingClientRect(); const [x, y] = [(e.clientX - b.left - t.x) / t.k, (e.clientY - b.top - t.y) / t.k]; return N.findLast((n) => Math.hypot(n.x - x, n.y - y) < n.r + 5); };
+    const sel = d3.select(canvas);
+    sel.call(d3.drag<HTMLCanvasElement, unknown>().container(canvas).subject((e) => at(e.sourceEvent.touches?.[0] ?? e.sourceEvent)).on("start", (e) => { touched = true; if (!e.active) sim.alphaTarget(0.25).restart(); }).on("drag", (e) => { const b = canvas.getBoundingClientRect(), s = e.sourceEvent.touches?.[0] ?? e.sourceEvent; e.subject.fx = (s.clientX - b.left - t.x) / t.k; e.subject.fy = (s.clientY - b.top - t.y) / t.k; }).on("end", (e) => { if (!e.active) sim.alphaTarget(0); e.subject.fx = e.subject.fy = null; }));
+    sel.call(d3.zoom<HTMLCanvasElement, unknown>().scaleExtent([0.3, 5]).filter((e) => e.type === "wheel" || !at(e.touches?.[0] ?? e)).on("zoom", (e) => { if (e.sourceEvent) touched = true; t = e.transform; draw(); }));
+    canvas.onmousemove = (e) => { const n = at(e); if (n !== hover) { hover = n ?? null; canvas.style.cursor = n ? "pointer" : "grab"; draw(); } };
+    canvas.onmouseleave = () => { hover = null; draw(); };
+    canvas.onclick = (e) => { const n = at(e); if (n) pick.current(n); };
+    const ro = new ResizeObserver(() => { w = canvas.clientWidth; h = canvas.clientHeight; const d = devicePixelRatio || 1; canvas.width = w * d; canvas.height = h * d; draw(); });
+    ro.observe(canvas);
+    return () => { sim.stop(); ro.disconnect(); sel.on(".zoom", null).on(".drag", null); };
+  }, [nodes, links, calm]);
+  return <canvas ref={ref} className="h-full w-full" role="img" aria-label={`Grafo com ${nodes.length} itens e ${links.length} conexões`} />;
+}

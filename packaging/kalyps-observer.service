@@ -1,0 +1,14 @@
+[Unit]
+Description=KALYPS: serviço local de aprendizado (127.0.0.1)
+
+[Service]
+ExecStart=/usr/bin/kalyps serve
+Restart=on-failure
+RestartSec=2
+UMask=0077
+NoNewPrivileges=yes
+Nice=5
+MemoryHigh=400M
+
+[Install]
+WantedBy=default.target

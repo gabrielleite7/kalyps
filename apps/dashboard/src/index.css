@@ -1,0 +1,39 @@
+@import "tailwindcss";
+@theme {
+  --color-ground: #05070a;
+  --color-surface: #0b1018;
+  --color-raised: #111927;
+  --color-line: #1c2738;
+  --color-electric: #2563eb;
+  --color-link: #6ba1ff;
+  --color-neon: #00e5ff;
+  --color-ok: #00e676;
+  --color-warn: #ffb020;
+  --color-bad: #ff4757;
+  --color-ink: #f1f5f9;
+  --color-mute: #93a1b5;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+:root { color-scheme: dark; }
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--color-ground); color: var(--color-ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; overflow: hidden; }
+body.island { background: transparent; }
+body:not(.island)::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(60rem 40rem at 38% -10%, rgb(37 99 235 / .13), transparent 70%); }
+:focus-visible { outline: 2px solid var(--color-neon); outline-offset: 2px; border-radius: 4px; }
+::selection { background: rgb(37 99 235 / .55); }
+* { scrollbar-width: thin; scrollbar-color: #26344a transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+input, select, textarea { background: var(--color-ground); border: 1px solid var(--color-line); border-radius: 6px; padding: .45rem .65rem; color: var(--color-ink); width: 100%; font: inherit; }
+input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--color-electric); }
+input[type="range"] { padding: 0; border: 0; accent-color: var(--color-electric); }
+input:focus, select:focus, textarea:focus { border-color: var(--color-electric); outline: none; box-shadow: 0 0 0 3px rgb(37 99 235 / .22); }
+th { text-align: left; font-weight: 500; color: var(--color-mute); }
+td, th { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--color-line); vertical-align: top; }
+td { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.calm * { animation: none !important; transition: none !important; }
+/* uma volta ao abrir e a cada comando registrado; contínua, custaria CPU com a janela parada */
+@keyframes sweep { 85% { opacity: 1; } to { transform: rotate(360deg); opacity: 0; } }
+.sweep { animation: sweep 2.8s cubic-bezier(.3, .1, .3, 1) forwards; }
