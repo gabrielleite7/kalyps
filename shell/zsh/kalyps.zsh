@@ -46,7 +46,7 @@ add-zsh-hook precmd _kalyps_precmd
 
 # 'ajuda' só é definida se o nome estiver livre; 'kalyps ajuda' funciona sempre.
 if ! (( $+functions[ajuda] || $+aliases[ajuda] || $+commands[ajuda] )); then
-  ajuda() { kalyps ajuda "$@" }
+  function ajuda { kalyps ajuda "$@" }   # 'function' evita a expansão de alias
 fi
 
 # --- ghost text ----------------------------------------------------------------------------

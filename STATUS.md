@@ -1,6 +1,6 @@
 # Estado atual
 
-Versão 1.0.0, 29/12/2026.
+Versão 1.0.1, 29/12/2026.
 
 ## Verificado
 
@@ -8,12 +8,12 @@ Tudo abaixo foi executado em Kali Linux, Python 3.14, KDE Plasma (Wayland), Inte
 
 | Verificação | Resultado |
 |---|---|
-| Testes do backend e do ZSH | 140 aprovados |
+| Testes do backend e do ZSH | 141 aprovados |
 | Testes do dashboard | 3 aprovados |
 | 29 páginas do dashboard | abrem sem erro de console, em 1440 e, por amostragem, 900 px |
 | Aplicativo Tauri em tela virtual (X11) | abre, inicia o serviço, impede segunda instância, Island abre e expande |
 | Instalação por usuário | instalar, reinstalar e remover; `~/.zshrc` volta idêntico |
-| Dependências do .deb | resolvidas pelo apt do Kali em simulação, sem remover pacotes |
+| Pacote .deb | 1.0.0 instalado de verdade neste Kali, com `kalyps doctor` sem pendências; 1.0.1 só simulado no apt |
 | Convivência com o terminal-ai | TAB, sugestões e `ajuda` continuam com ele |
 | NVD, CISA KEV, EPSS e ATT&CK | consultas reais com sucesso (ATT&CK 20.2) |
 
@@ -36,7 +36,6 @@ O tempo até o WebSocket não inclui o desenho na tela.
 
 - IA com provedor real: os testes usam um servidor simulado. Falta uma chave.
 - Aplicativo nativo na sessão Wayland do KDE, com bandeja e notificações visíveis.
-- `apt install` real do pacote, que exige senha de administrador.
 - Outras distribuições e ambientes gráficos.
 
 ## Limitações

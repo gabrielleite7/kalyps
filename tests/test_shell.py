@@ -258,3 +258,11 @@ def test_cli_starts_and_stops_service(svc):
     assert "já está em execução" in svc.cli("start").stdout
     assert "Serviço encerrado" in svc.cli("stop").stdout
     assert "não está em execução" in svc.cli("stop").stdout
+
+
+def test_loads_silently_when_ajuda_is_an_alias(svc, zsh):
+    """O terminal-ai define um alias 'ajuda'; o ZSH o expande já na leitura do arquivo."""
+    z = zsh(rc="_TIA_LOADED=1\nfunction ajuda { print -r -- outro-plugin }\nalias ajuda='noglob ajuda'")
+    assert "parse error" not in z.out and "defining function" not in z.out
+    assert "outro-plugin" in z.run("ajuda")
+    assert "fim-ok" in z.run("(( $+functions[_kalyps_ask] )) && print fim-ok")
