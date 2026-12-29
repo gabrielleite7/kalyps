@@ -159,7 +159,7 @@ def test_help_does_not_invent():
     with pytest.raises(ValueError):
         helpdoc.lookup("-P/bin/sh")
     h = helpdoc.lookup("ls")
-    assert h["installed"] and any(f["flag"] == "-l" and f["source"] == "man page" for f in h["flags"])
+    assert h["installed"] and any(f["flag"] == "-S" and f["source"] == "man page" for f in h["flags"])
 
 
 def test_curated_flags_exist_in_man_page():

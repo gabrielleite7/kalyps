@@ -198,7 +198,7 @@ def progress_report(s: Session, days: int = 7) -> str:
             continue
         old = s.scalar(select(ScoreHistory.score).where(ScoreHistory.skill == x["id"], ScoreHistory.ts < since).order_by(ScoreHistory.ts.desc()).limit(1))
         out.append(f"- {x['name']}: {x['score']:.0f} ({'primeira avaliação' if old is None else f'{x['score'] - old:+.1f}'})")
-    out += ["", "## Erros recorrentes", "", *([f"- {e['tool']}: {e['category_label']} ({e['count']} vezes, {e['resolved']} corrigidas)" for e in recurring(s, days)] or ["Nenhum."])]
+    out += ["", "## Erros recorrentes", "", *([f"- {e['tool']}: {e['category_label']} ({count(e['count'], 'vez', 'vezes')}, {count(e['resolved'], 'corrigida', 'corrigidas')})" for e in recurring(s, days)] or ["Nenhum."])]
     return "\n".join([*out, "", "## Próximos passos", "", *[f"- {r['title']}. {r['why']}" for r in learning.recommendations(s)], ""])
 
 

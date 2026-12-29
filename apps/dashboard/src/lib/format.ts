@@ -3,6 +3,7 @@ export const when = (ts?: number | null) => ts ? new Date(ts * 1000).toLocaleStr
 export const day = (ts: number) => new Date(ts * 1000).toLocaleDateString("pt-BR");
 export const dur = (s: number) => { const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : m ? `${m} min` : `${Math.floor(s)} s`; };
 export const num = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+export const cmds = (n: number) => `${n} ${n === 1 ? "comando" : "comandos"}`;
 export const NEUTRAL = ["sucesso", "sem_correspondencia", "interrompido", "experimento"];
 
 export type Point = [number, number];

@@ -1,6 +1,7 @@
 """Error Intelligence: explica um resultado registrado. Nunca altera o sistema."""
 
 import re
+import shutil
 import time
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -44,7 +45,9 @@ _GUIDE: dict[str, tuple[str, str, list[str], str]] = {
     "ambiente": ("recurso do sistema esgotado ou processo encerrado", "A causa está no ambiente (memória, disco, limite), não no seu conhecimento da ferramenta.",
                  ["Verifique disco com 'df -h' e memória com 'free -h'.", "Consulte 'journalctl -p err -b'."], "processos"),
     "nao_encontrado": ("caminho ou recurso inexistente", "O nome informado não corresponde a nada no diretório atual ou no destino.",
-                       ["Confirme o diretório com 'pwd' e o conteúdo com 'ls'.", "Use TAB para completar caminhos."], "depuracao"),
+                       ["Confirme o diretório com 'pwd' e o conteúdo com 'ls'.", "Use TAB para completar caminhos."], "caminhos"),
+    "ja_existe": ("já existe algo com esse nome", "O comando não sobrescreve o que já existe, então nada foi alterado.",
+                  ["Veja o que existe com 'ls -ld'.", "Escolha outro nome ou use o que já está lá."], "caminhos"),
     "conceitual": ("dificuldade recorrente com o assunto", "Você marcou este resultado como dificuldade de conceito.", ["Revise o conceito indicado e pratique um desafio relacionado."], "depuracao"),
     "indefinido": ("não determinada só pelo código de saída", "O hook do ZSH não vê a saída do comando, então não há evidência suficiente para afirmar a causa.",
                    ["Repita com 'kalyps run -- <comando>' para registrar a mensagem de erro.", "Ou cole a mensagem: 'kalyps why < erro.txt'."], "exit-codes"),
@@ -86,20 +89,36 @@ def translate(line: str) -> str | None:
     return out if out != line else None
 
 
+def _concept(tool: str, category: str) -> str:
+    """Errar a sintaxe do chmod pede rever permissões; digitar um nome errado, o PATH."""
+    if category == "sintaxe":
+        if tool in HELP and HELP[tool].concepts:
+            return HELP[tool].concepts[0]
+        if suggest_command(tool) and not shutil.which(tool):
+            return "path"
+    return _GUIDE[category][3]
+
+
 def _build(tool: str, category: str, confidence: float, output: str | None, **kw: Any) -> Diagnosis:
-    cause, explanation, fixes, concept = _GUIDE[category]
+    cause, explanation, fixes, _ = _GUIDE[category]
+    concept = _concept(tool, category)
     found = match_output(output) if output else None
     line = found[1] if found else None
     fixes = [f.format(tool=tool or "<ferramenta>") for f in fixes]
     exit_code = kw.get("exit_code")
-    if exit_code == 127 and (alt := suggest_command(tool)):
+    if (exit_code == 127 or kw.get("missing")) and (alt := suggest_command(tool)):
         cause = f"provável erro de digitação: '{tool}' não existe, mas '{alt}' está instalado"
         fixes = [f"Execute '{alt}' no lugar de '{tool}'."]
+    if tool == "git" and category == "nao_encontrado" and exit_code == 128:
+        cause, fixes = "a pasta atual não faz parte de um repositório Git", ["Entre na pasta do projeto com 'cd'.", "Para começar um repositório novo aqui, use 'git init'."]
+    if tool == "chmod" and category == "sintaxe" and not line:
+        cause, fixes = "modo de permissão inválido", ["Em números, use só dígitos de 0 a 7, como 'chmod 640 arquivo'.", "Em letras, combine u, g, o com r, w, x, como 'chmod u+x arquivo'."]
     haystack = f"{line or ''} código {exit_code} "
     for key, text in HELP[tool].errors if tool in HELP else []:
         if key.lower() in haystack.lower() or haystack.lower().find(key.lower().replace("código de saída", "código") + " ") >= 0:
-            explanation, confidence = text[0].upper() + text[1:], max(confidence, 0.9)
-            if HELP[tool].concepts:
+            explanation = text[0].upper() + text[1:]
+            confidence = confidence if category == "indefinido" else max(confidence, 0.9)
+            if HELP[tool].concepts and concept not in HELP[tool].concepts:
                 concept = HELP[tool].concepts[0]
             break
     n = kw.get("occurrences", 0)
@@ -120,6 +139,9 @@ def diagnose_event(s: Session, ev: Event) -> Diagnosis:
 def diagnose_text(text: str) -> Diagnosis:
     found = match_output(text)
     first = text.split(":", 1)[0].strip()
+    # zsh escreve "command not found: x"; bash, "x: command not found"
+    if m := re.search(r"(?:command not found|comando não encontrado): ([\w.+-]+)", text, re.I) or re.search(r"([\w.+-]+): (?:command not found|comando não encontrado)", text, re.I):
+        return _build(m[1], "dependencia", 0.8, text, missing=True)
     segs = parse(first)
     return _build(segs[0].tool if segs else "", found[0] if found else "indefinido", 0.8 if found else 0.2, text)
 
@@ -130,4 +152,4 @@ def recurring(s: Session, days: int = 30, limit: int = 20) -> list[dict[str, Any
         .where(Event.outcome.not_in(NEUTRAL), Event.ts > time.time() - days * 86400)
         .group_by(Event.tool, Event.outcome).order_by(func.count().desc()).limit(limit)).all()
     return [{"tool": t, "category": o, "category_label": OUTCOMES[o], "count": n, "last": ts, "event_id": eid, "resolved": int(r or 0),
-             "concept": _GUIDE[o][3], "concept_title": CONCEPTS[_GUIDE[o][3]][0]} for t, o, n, ts, eid, r in rows]
+             "concept": _concept(t, o), "concept_title": CONCEPTS[_concept(t, o)][0]} for t, o, n, ts, eid, r in rows]

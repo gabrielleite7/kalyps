@@ -62,7 +62,7 @@ def process(shell: str, ts: float, duration_ms: int, exit_code: int, pipestatus:
         if s.scalar(select(Event.id).where(Event.shell == shell, Event.ts == ts, Event.command == command).limit(1)):
             return None  # retransmissão
         seg = responsible(segments, exit_code, pipestatus)
-        outcome, confidence = classify(seg, exit_code, captured, current.context)
+        outcome, confidence = classify(seg, exit_code, captured, current.context, cwd)
         repeated = s.scalar(select(Event.id).where(Event.session_id == current.id, Event.command == command).limit(1)) is not None
         ev = Event(
             session_id=current.id, shell=shell, ts=ts, duration_ms=max(0, duration_ms), exit_code=exit_code,

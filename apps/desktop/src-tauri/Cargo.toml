@@ -1,6 +1,6 @@
 [package]
 name = "kalyps-desktop"
-version = "1.0.1"
+version = "1.0.2"
 description = "KALYPS - Cybersecurity Intelligence & Learning System"
 edition = "2021"
 license = "MIT"

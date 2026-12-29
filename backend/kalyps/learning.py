@@ -11,14 +11,14 @@ from sqlalchemy.orm import Session
 from . import ai, records, sessions
 from .catalog import CAREERS, CONCEPTS, HELP, SKILLS, TOOL_SKILLS, TRACKS
 from .challenges import CHALLENGES
-from .classify import NEUTRAL, OUTCOMES
+from .classify import CORRECTABLE, NEUTRAL, OUTCOMES
 from .db import Attempt, Card, Event, Evidence, Record, ScoreHistory
-from .diagnose import recurring
+from .diagnose import Diagnosis, diagnose_event, recurring
 from .questions import QUESTIONS
 from .review import concept_status, present, queue
 from .scoring import INDICATORS, radar
 from .settings import get
-from .text import count
+from .text import count, terms
 
 
 def recommendations(s: Session, scores: list[dict[str, Any]] | None = None, limit: int = 5) -> list[dict[str, Any]]:
@@ -37,7 +37,8 @@ def recommendations(s: Session, scores: list[dict[str, Any]] | None = None, limi
     practiced = sorted((x for x in scores if x["evidence_count"]), key=lambda x: -x["evidence_count"])
     for x in practiced[:6]:
         have = {i["id"] for i in x["indicators"] if i["value"] is not None}
-        todo = next((k for k, c in CHALLENGES.items() if x["id"] in c.skills and k not in solved), None)
+        # nível 3 só depois da primeira avaliação da competência
+        todo = min((k for k, c in CHALLENGES.items() if x["id"] in c.skills and k not in solved and (c.level < 3 or x["score"] is not None)), key=lambda k: CHALLENGES[k].level, default=None)
         if "validado" not in have and todo:
             out.append({"kind": "desafio", "title": f"Desafio: {CHALLENGES[todo].title}", "why": f"{x['name']} tem {count(x['evidence_count'], 'evidência', 'evidências')}, mas nenhum exercício validado.", "action": "desafios", "priority": 55})
         elif "conceito" not in have:
@@ -180,18 +181,44 @@ def progress(s: Session, days: int = 90) -> dict[str, Any]:
 # --- Mentor ---------------------------------------------------------------------------------
 
 MODES = {"professor": "Professor", "mentor": "Mentor", "examinador": "Examinador", "silencioso": "Silencioso", "revisao": "Revisão"}
-_STOP = {"que", "como", "para", "por", "uma", "com", "não", "isso", "qual", "quais", "onde", "fazer", "funciona", "serve", "sobre", "explique", "explica", "the", "dos", "das"}
+_STOP = set(terms("que como para por uma com não isso qual quais onde fazer funciona funcionam serve sobre explique explica the dos das erro entendi entendo quero saber preciso ajuda "
+                 "aprender porque quando meu minha esse essa este esta deu dando comando usar uso são tem faz um no na do da de em se eu"))
 
 
 def _find_concepts(question: str) -> list[str]:
-    words = {w for w in re.findall(r"[\wçãõáéíóúâêô-]{2,}", question.lower()) if w not in _STOP}
-    scored = []
+    words = [w for w in dict.fromkeys(terms(question)) if w not in _STOP]
+    scored: dict[str, int] = {}
+    weak: dict[str, int] = {}
     for k, v in CONCEPTS.items():
-        title = set(re.findall(r"[\w-]{2,}", v[0].lower())) | {k}
-        score = 3 * len(words & title) + len(words & set(re.findall(r"[\w-]{4,}", v[3].lower())))
-        if score:
-            scored.append((score, k))
-    return [k for _, k in sorted(scored, reverse=True)[:3]]
+        key, title, body = " ".join(terms(k)), set(terms(v[0])) | set(terms(k)), {w for w in terms(v[3]) if len(w) > 3}
+        strong = sum(5 if w == key else 3 for w in words if w in title)
+        extra = len(set(words) & body)
+        if strong:
+            scored[k] = strong + extra
+        elif extra:
+            weak[k] = extra
+    for tool in _tools_in(question):
+        for i, k in enumerate(HELP[tool].concepts):
+            scored[k] = scored.get(k, 0) + (6 if i == 0 else 2)
+    if not scored:  # só menção no texto: aceita se não houver ambiguidade
+        best = max(weak.values(), default=0)
+        scored = {k: n for k, n in weak.items() if n == best and (n > 1 or len(weak) == 1)}
+    return sorted(scored, key=lambda k: -scored[k])[:3]
+
+
+def _tools_in(question: str) -> list[str]:
+    return [w for w in dict.fromkeys(re.findall(r"[a-z][\w-]+", question.lower())) if w in HELP]
+
+
+def _last_error(s: Session, question: str) -> Diagnosis | None:
+    """'Não entendi o erro do chmod' se refere ao que acabou de acontecer no terminal."""
+    if "erro" not in terms(question):
+        return None
+    q = select(Event).where(Event.outcome.in_(CORRECTABLE)).order_by(Event.id.desc()).limit(1)
+    if tools := _tools_in(question):
+        q = q.where(Event.tool.in_(tools))
+    ev = s.scalar(q)
+    return diagnose_event(s, ev) if ev else None
 
 
 def summary(s: Session, hours: int = 24) -> str:
@@ -239,14 +266,23 @@ def mentor(s: Session, question: str, mode: str) -> dict[str, Any]:
             note = f"\n\n(IA indisponível: {exc} Resposta da base local.)"
     else:
         note = ""
+    err = _last_error(s, question)
+    if err:
+        if mode == "professor":
+            text = f"Seu último erro com {err.tool}:\n    {err.command}\n\nCausa provável: {err.cause}. {err.explanation}\n\n" + "\n".join(f"• {f}" for f in err.fixes) + f"\n\nConceito: {err.concept_title}. {CONCEPTS[err.concept][3]}"
+        else:
+            text = (f"Seu último erro com {err.tool} foi:\n    {err.command}\n\nAntes da explicação, pense:\n\n1. O que você esperava que esse comando fizesse?\n2. O que cada parte dele significa? Confira com 'kalyps ajuda {err.tool}'."
+                    f"\n3. Como {err.concept_title} pode explicar o resultado?\n\nEscreva sua hipótese. Para ver a causa provável, use 'kalyps why {err.event_id}' ou o modo Professor.")
+        return {"text": text + note, "source": "seus registros e base local", "quiz": None}
     if not found:
         return {"text": "Não encontrei esse assunto na base local. Tente citar o conceito ou a ferramenta, use 'kalyps ajuda <ferramenta>' ou ative a IA em Integrações." + note, "source": "base local", "quiz": None}
     title, _, sk, body, related = CONCEPTS[found[0]]
-    links = ", ".join(CONCEPTS[r][0] for r in related) or "nenhum"
-    tools = [t for t, h in HELP.items() if found[0] in h.concepts]
+    links = ", ".join(CONCEPTS[r][0] for r in related)
+    asked = _tools_in(question)
+    tools = asked + [t for t, h in HELP.items() if found[0] in h.concepts and t not in asked]
     ex = next((c for c in CHALLENGES.values() if sk in c.skills), None)
     if mode == "professor":
-        text = f"{title}: {body}\n\nConceitos ligados: {links}."
+        text = "".join(f"{t}: {HELP[t].what} {HELP[t].when}\n\n" for t in asked[:1]) + f"{title}: {body}" + (f"\n\nConceitos ligados: {links}." if links else "")
         for t in tools[:2]:
             if HELP[t].examples:
                 cmd, desc = HELP[t].examples[0]
@@ -254,7 +290,7 @@ def mentor(s: Session, question: str, mode: str) -> dict[str, Any]:
         if ex:
             text += f"\n\nPara praticar: desafio '{ex.title}'."
     else:
-        text = f"Seu tema parece ser {title}. Antes da explicação, pense:\n\n1. O que você esperava que acontecesse?\n2. Como {title} se relaciona com {links}?"
+        text = f"Seu tema parece ser {title}. Antes da explicação, pense:\n\n1. O que você esperava que acontecesse?\n2. " + (f"Como {title} se relaciona com {links}?" if links else f"Em que parte do que você fez {title} aparece?")
         if tools:
             text += f"\n3. Que informação '{tools[0]}' poderia mostrar?"
         text += "\n\nEscreva sua hipótese. Se quiser a explicação completa, mude para o modo Professor."

@@ -3,7 +3,7 @@ import { type ComponentType, lazy, Suspense, useEffect, useState } from "react";
 import SkillPanel from "./components/SkillPanel";
 import { Button, Field, Loading, Modal, Pre } from "./components/ui";
 import { api, invoke, isTauri } from "./lib/api";
-import { dur } from "./lib/format";
+import { cmds, dur } from "./lib/format";
 import { useAction, useStore } from "./lib/store";
 
 const from = (load: () => Promise<any>, name: string) => lazy(async () => ({ default: (await load())[name] as ComponentType }));
@@ -78,7 +78,7 @@ export default function App() {
       <header className="flex items-center gap-3 border-b border-line px-4 py-2.5 lg:px-6">
         <Button kind="ghost" className="lg:hidden" aria-label="Menu" onClick={() => setNav(true)}><I.Menu size={18} /></Button>
         <span className="flex items-center gap-2 whitespace-nowrap" role="status"><i className={`h-2 w-2 rounded-full ${state[1]}`} />{state[0]}</span>
-        {status?.session && <span className="hidden min-w-0 truncate text-mute md:block">{status.session.title} · {status.session.events} comandos · {dur(status.session.active_seconds)}</span>}
+        {status?.session && <span className="hidden min-w-0 truncate text-mute md:block">{status.session.title} · {cmds(status.session.events)} · {dur(status.session.active_seconds)}</span>}
         <div className="ml-auto flex gap-2">
           <Button kind="ghost" onClick={() => setDialog("search")}><I.Search size={15} />Buscar<kbd className="hidden text-[13px] text-mute sm:inline">Ctrl K</kbd></Button>
           {status?.session ? <><Button disabled={busy} onClick={() => run(async () => { await s.set("paused", !status.paused); await s.refresh(); })}>{status.paused ? "Retomar" : "Pausar"}</Button><Button disabled={busy} onClick={() => run(() => api("DELETE", "/session"), "Sessão encerrada.")}>Encerrar sessão</Button></>

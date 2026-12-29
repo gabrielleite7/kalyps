@@ -221,7 +221,7 @@ HELP: dict[str, ToolHelp] = {
         "Controle de versões.", "Para registrar e compartilhar a evolução dos seus projetos.", "git [options] <command> [<args>]",
         {"-C": "executa em outro diretório", "--version": "mostra a versão"},
         [("git status", "estado do repositório"), ("git diff --staged", "revisa o que será registrado")],
-        [("not a git repository", "o diretório não foi iniciado com git init."), ("código 128", "erro fatal do Git; leia a mensagem.")], ["versionamento"]),
+        [("not a git repository", "o diretório não foi iniciado com git init."), ("código 128", "erro fatal do Git. O caso mais comum é a pasta atual não ser um repositório.")], ["versionamento"]),
     "openssl": ToolHelp(
         "Ferramentas de criptografia e TLS.", "Para inspecionar certificados e estudar TLS.", "openssl command [ options ... ] [ parameters ... ]",
         {"s_client": "cliente TLS de teste", "x509": "lê e gera certificados", "dgst": "calcula resumos", "-noout": "não imprime o certificado codificado", "-dates": "validade", "-subject": "titular", "-issuer": "emissor"},
@@ -231,6 +231,34 @@ HELP: dict[str, ToolHelp] = {
         {"-r": "lê arquivo", "-Y": "filtro de exibição", "-T": "formato, ex.: -T fields", "-e": "campo a extrair", "-i": "interface", "-c": "limita pacotes", "-z": "estatísticas"},
         [("tshark -r captura.pcap -Y dns -T fields -e dns.qry.name", "nomes consultados")], [("permission", "capturar exige o grupo wireshark.")], ["captura-pacotes", "dns"]),
 }
+HELP |= {
+    "ls": ToolHelp("Lista o conteúdo de um diretório.", "Para ver onde você está e o que há na pasta.", "ls [OPTION]... [FILE]...",
+        {"-l": "formato longo: permissões, dono, tamanho e data", "-a": "inclui arquivos ocultos, que começam com ponto", "-h": "com -l, tamanhos legíveis", "-t": "ordena por data", "-R": "entra nas subpastas", "-d": "mostra a própria pasta, não o conteúdo"},
+        [("ls -la", "tudo na pasta atual, com detalhes"), ("ls -lh /var/log", "registros do sistema com tamanhos legíveis")],
+        [("cannot access", "o caminho não existe; confira com pwd e TAB.")], ["caminhos", "permissoes"]),
+    "cd": ToolHelp("Muda a pasta atual do shell.", "Para navegar pelo sistema de arquivos.", "cd [dir]", {"-": "volta para a pasta anterior"},
+        [("cd ~", "vai para a sua pasta pessoal"), ("cd ..", "sobe um nível")], [("no such file or directory", "a pasta não existe a partir de onde você está.")], ["caminhos"]),
+    "cat": ToolHelp("Mostra o conteúdo de arquivos.", "Para ler arquivos curtos ou juntar vários.", "cat [OPTION]... [FILE]...",
+        {"-n": "numera as linhas", "-A": "mostra caracteres invisíveis"}, [("cat -n notas.txt", "conteúdo com número de linha")],
+        [("Permission denied", "você não tem leitura; veja o dono com ls -l."), ("Is a directory", "é uma pasta; use ls.")], ["caminhos", "permissoes"]),
+    "mkdir": ToolHelp("Cria diretórios.", "Para organizar laboratórios e projetos.", "mkdir [OPTION]... DIRECTORY...",
+        {"-p": "cria também as pastas de cima e não reclama se já existir", "-m": "define a permissão na criação"}, [("mkdir -p estudos/linux/aula1", "cria a árvore inteira")],
+        [("File exists", "já existe algo com esse nome."), ("No such file or directory", "falta uma pasta do caminho; use -p.")], ["caminhos"]),
+    "cp": ToolHelp("Copia arquivos e diretórios.", "Para guardar uma versão antes de alterar algo.", "cp [OPTION]... SOURCE... DEST",
+        {"-r": "copia pastas com o conteúdo", "-i": "pergunta antes de sobrescrever", "-p": "preserva dono, permissões e datas"}, [("cp config.txt config.txt.bak", "cópia de segurança antes de editar")],
+        [("-r not specified", "a origem é uma pasta; use -r.")], ["caminhos"]),
+    "mv": ToolHelp("Move ou renomeia arquivos.", "Para renomear ou reorganizar.", "mv [OPTION]... SOURCE... DEST",
+        {"-i": "pergunta antes de sobrescrever", "-n": "nunca sobrescreve"}, [("mv -i rascunho.txt notas.txt", "renomeia, perguntando se o destino existir")], [], ["caminhos"]),
+    "rm": ToolHelp("Apaga arquivos. Não há lixeira.", "Para remover o que você tem certeza de não precisar.", "rm [OPTION]... [FILE]...",
+        {"-i": "pergunta antes de cada remoção", "-r": "apaga pastas e tudo dentro delas", "-f": "não pergunta e ignora inexistentes; use com muito cuidado"}, [("rm -i copia.txt", "confirma antes de apagar")],
+        [("Is a directory", "é uma pasta; confira o conteúdo com ls antes de usar -r.")], ["caminhos", "permissoes"]),
+    "sudo": ToolHelp("Executa um comando com outra identidade, em geral root.", "Só quando a operação for mesmo administrativa.", "sudo [options] command",
+        {"-l": "lista o que você pode executar", "-u": "escolhe o usuário", "-k": "esquece a senha guardada"}, [("sudo -l", "mostra suas permissões de sudo")],
+        [("is not in the sudoers file", "seu usuário não tem autorização para usar sudo.")], ["menor-privilegio", "usuarios-grupos"]),
+    "ping": ToolHelp("Testa se um host responde a ICMP e mede o tempo.", "Para o primeiro diagnóstico de conectividade.", "ping [options] destination",
+        {"-c": "quantidade de pacotes", "-i": "intervalo em segundos", "-W": "tempo máximo de espera"}, [("ping -c 4 127.0.0.1", "quatro testes na própria máquina")],
+        [("Name or service not known", "o nome não foi resolvido; teste o DNS."), ("100% packet loss", "sem resposta; o host pode estar fora ou bloquear ICMP.")], ["tcp-ip", "resolucao-nomes"]),
+}
 HELP["python3"] = HELP["python"]
 
 
@@ -238,6 +266,7 @@ HELP["python3"] = HELP["python"]
 CONCEPTS: dict[str, tuple[str, str, str, str, tuple[str, ...]]] = {
     "permissoes": ("Permissões", "conceito", "linux", "Cada arquivo define leitura (4), escrita (2) e execução (1) para dono, grupo e outros. Em diretórios, x permite atravessar.", ("usuarios-grupos", "umask", "suid")),
     "usuarios-grupos": ("Usuários e grupos", "conceito", "linux", "O kernel decide acesso por UID e GID. O UID 0 (root) ignora a maioria das verificações.", ("menor-privilegio",)),
+    "caminhos": ("Caminhos e diretórios", "conceito", "linux", "Caminho absoluto começa em /; relativo parte da pasta atual. Ponto é a pasta atual, .. é a de cima e ~ é a sua pasta pessoal.", ("permissoes",)),
     "umask": ("umask", "conceito", "linux", "Máscara que remove permissões de arquivos novos: umask 027 gera arquivos 640.", ()),
     "suid": ("SUID e SGID", "conceito", "linux", "Bits que executam o programa com a identidade do dono ou do grupo; são ponto clássico de auditoria.", ("menor-privilegio",)),
     "menor-privilegio": ("Menor privilégio", "conceito", "engenharia", "Conceder apenas o acesso necessário, pelo tempo necessário, reduz o impacto de qualquer falha.", ("defesa-profundidade",)),

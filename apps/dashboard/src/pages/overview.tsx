@@ -16,7 +16,7 @@ export function Dashboard() {
   const weak = [...rated].sort((a, b) => a.score! - b.score!).slice(0, 4);
   const list = recs.data ?? recs.stale;
   const next = list?.[0];
-  const moves = ((prog.data ?? prog.stale)?.series ?? []).map((s: any) => ({ id: s.id, name: s.name, now: s.points.at(-1)[1], diff: s.points.at(-1)[1] - s.points[0][1] })).sort((a: any, b: any) => b.diff - a.diff).slice(0, 5);
+  const moves = ((prog.data ?? prog.stale)?.series ?? []).map((s: any) => ({ id: s.id, name: s.name, now: s.points.at(-1)[1], first: s.points.length < 2, diff: s.points.at(-1)[1] - s.points[0][1] })).sort((a: any, b: any) => b.diff - a.diff).slice(0, 5);
   const act = (r: any) => r.action === "sessao" ? setDialog(true) : go(r.action);
   return <div className="grid min-h-full gap-6 p-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(20rem,1fr)] lg:p-7">
     <section aria-label="Cyber Skill Radar" className="flex h-[70vh] min-h-[420px] flex-col xl:h-[calc(100vh-7rem)]"><Radar />
@@ -25,7 +25,7 @@ export function Dashboard() {
       <section><h2 className="text-mute">Próxima atividade</h2>{recs.error ? <Problem text={recs.error} retry={recs.reload} /> : next ? <div className="mt-1"><p className="text-xl font-semibold">{next.title}</p><p className="mt-1 text-mute">{next.why}</p><Button kind="main" className="mt-3" onClick={() => act(next)}>Começar</Button></div> : <Loading />}</section>
       {list && list.length > 1 && <section><h2 className="mb-1 font-semibold">Depois</h2><ul className="divide-y divide-line">{list.slice(1, 4).map((r) => <li key={r.title}><button type="button" className="w-full py-2.5 text-left hover:text-link" onClick={() => act(r)}>{r.title}<span className="block text-mute">{r.why}</span></button></li>)}</ul></section>}
       {weak.length > 0 && <section><h2 className="mb-2 font-semibold">Pontos de melhoria</h2>{weak.map((s) => <button key={s.id} type="button" onClick={() => open(s.id)} className="grid w-full grid-cols-[10rem_1fr_2.5rem] items-center gap-3 py-1.5 text-left hover:text-link"><span className="truncate">{s.name}</span><span className="h-1.5 rounded-full bg-raised"><span className="block h-full rounded-full bg-[#3B82F6]" style={{ width: `${s.score}%` }} /></span><span className="text-right tabular-nums">{num(s.score!)}</span></button>)}</section>}
-      {moves.length > 0 && <section><h2 className="mb-2 font-semibold">Evolução em 30 dias</h2>{moves.map((m: any) => <button key={m.id} type="button" onClick={() => open(m.id)} className="flex w-full justify-between py-1 hover:text-link"><span>{m.name}</span><span className="tabular-nums">{m.diff > 0 ? "+" : ""}{num(m.diff)} <span className="text-mute">({num(m.now)})</span></span></button>)}</section>}
+      {moves.length > 0 && <section><h2 className="mb-2 font-semibold">Evolução em 30 dias</h2>{moves.map((m: any) => <button key={m.id} type="button" onClick={() => open(m.id)} className="flex w-full justify-between py-1 hover:text-link"><span>{m.name}</span><span className="tabular-nums">{m.first ? <span className="text-mute">primeira avaliação</span> : <>{m.diff > 0 ? "+" : ""}{num(m.diff)}</>} <span className="text-mute">({num(m.now)})</span></span></button>)}</section>}
     </div>
     {dialog && <SessionDialog onClose={() => setDialog(false)} />}
   </div>;

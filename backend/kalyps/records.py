@@ -190,7 +190,7 @@ def listing(s: Session, kind: str, parent_id: int | None = None, limit: int = 50
     q = select(Record).where(Record.kind == kind)
     if parent_id is not None:
         q = q.where(Record.parent_id == parent_id)
-    return list(s.scalars(q.order_by(Record.updated_at.desc()).limit(limit).offset(offset)))
+    return list(s.scalars(q.order_by(Record.id if kind == "modulo" else Record.updated_at.desc()).limit(limit).offset(offset)))
 
 
 def search(s: Session, query: str, limit: int = 30) -> list[dict[str, Any]]:
@@ -199,10 +199,12 @@ def search(s: Session, query: str, limit: int = 30) -> list[dict[str, Any]]:
         return []
     match = " ".join(f'"{w}"*' for w in words)
     out: list[dict[str, Any]] = []
-    for rowid, snip in s.execute(text("SELECT rowid, snippet(search, 1, '[', ']', '…', 14) FROM search WHERE search MATCH :m ORDER BY rank LIMIT :n"), {"m": match, "n": limit}):
+    for (rowid,) in s.execute(text("SELECT rowid FROM search WHERE search MATCH :m ORDER BY rank LIMIT :n"), {"m": match, "n": limit}):
         if rowid % 2 == 0:
             if ev := s.get(Event, rowid // 2):
                 out.append({"type": "evento", "id": ev.id, "title": ev.tool, "text": ev.command, "ts": ev.ts})
         elif (r := s.get(Record, rowid // 2)) and r.kind != "chat":
-            out.append({"type": r.kind, "id": r.id, "title": r.title, "text": snip, "ts": r.updated_at})
+            body = " · ".join(v for v in r.data.values() if isinstance(v, str) and v)
+            start = max(0, min((i for w in words if (i := body.lower().find(w.lower())) >= 0), default=0) - 40)
+            out.append({"type": r.kind, "id": r.id, "title": r.title, "text": ("…" if start else "") + body[start:start + 160], "ts": r.updated_at})
     return out

@@ -8,7 +8,19 @@ Aplicativo para Kali Linux que acompanha seus estudos de cibersegurança a parti
 
 ## Instalar
 
-Com o pacote já compilado na pasta `build/`:
+Baixe o `.deb` em [Releases](https://github.com/gabrielleite7/kalyps/releases/latest) e, na pasta do download:
+
+```bash
+sudo apt install ./kalyps_*_amd64.deb
+```
+
+```bash
+kalyps setup --zsh
+```
+
+O segundo comando registra o serviço do seu usuário e integra o ZSH, guardando uma cópia do `~/.zshrc`. Testado no Kali Linux; exige Python 3.12 ou mais novo.
+
+A partir do código, com o pacote já compilado na pasta `build/` (veja a compilação adiante):
 
 ```bash
 ./install.sh

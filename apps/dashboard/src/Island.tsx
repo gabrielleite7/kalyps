@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, invoke } from "./lib/api";
-import { dur, NEUTRAL } from "./lib/format";
+import { cmds, dur, NEUTRAL } from "./lib/format";
 import { useStore } from "./lib/store";
 
 export default function Island() {
@@ -34,7 +34,7 @@ export default function Island() {
       <button type="button" aria-label="Ocultar" className="text-mute hover:text-ink" onClick={() => invoke("island", { show: false, position: "" })}>×</button>
     </div>
     {open && <div className="min-h-0 flex-1 space-y-2 overflow-auto border-t border-line px-4 py-3">
-      <p>{status?.session ? `${status.session.title}, ${status.session.events} comandos` : "Nenhuma sessão ativa."}</p>
+      <p>{status?.session ? `${status.session.title}, ${cmds(status.session.events)}` : "Nenhuma sessão ativa."}</p>
       {skill && <p className="text-mute">Em prática: {skill.name}{skill.score !== null && `, ${skill.score.toFixed(0)}/100`}</p>}
       {tips[0] && <p><span className="text-warn">◆</span> {tips[0].title}<span className="block text-mute">{tips[0].why}</span></p>}
       <p className="text-mute">IA {status?.ai ? "ativa" : "desligada"}</p>

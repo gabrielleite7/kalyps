@@ -1,8 +1,10 @@
 """Linha de comando do KALYPS."""
 
 import argparse
+import difflib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -126,7 +128,7 @@ def cmd_radar(_: Any) -> None:
         if x["category"] != category:
             category = x["category"]
             print(f"\n  {c(category, 'blue')}")
-        note = f"{x['score']:5.1f}  {c(str(round(x['confidence'] * 100)) + '% de confiança', 'dim')}" if x["score"] is not None else c(f"Ainda não avaliado (faltam {x['missing']} evidências)" if x["missing"] else "Ainda não avaliado", "dim")
+        note = f"{x['score']:5.1f}  {c(str(round(x['confidence'] * 100)) + '% de confiança', 'dim')}" if x["score"] is not None else c(f"Ainda não avaliado ({'falta' if x['missing'] == 1 else 'faltam'} {count(x['missing'], 'evidência', 'evidências')})" if x["missing"] else "Ainda não avaliado", "dim")
         print(f"    {x['name']:<30}{bar(x['score'])} {note}")
 
 
@@ -135,7 +137,7 @@ def cmd_progress(_: Any) -> None:
     head(f"Últimos 30 dias, {dur(p['active_seconds'])} de prática no total")
     for s in p["series"]:
         first, last = s["points"][0][1], s["points"][-1][1]
-        print(f"  {s['name']:<30}{bar(last)} {last:5.1f}  {c(f'{last - first:+.1f}', 'green' if last >= first else 'yellow')}")
+        print(f"  {s['name']:<30}{bar(last)} {last:5.1f}  {c('primeira avaliação', 'dim') if len(s['points']) < 2 else c(f'{last - first:+.1f}', 'green' if last >= first else 'yellow')}")
     if not p["series"]:
         print("  Ainda não há competências avaliadas.")
     print()
@@ -171,7 +173,7 @@ def cmd_errors(a: Any) -> None:
     rows = call("GET", f"/errors?days={a.dias}")
     head(f"Erros recorrentes, últimos {a.dias} dias")
     for e in rows:
-        print(f"  {e['count']:>4}x {e['tool']:<16}{e['category_label']:<28}{c(e['concept_title'], 'dim')}  {c(count(e['resolved'], 'corrigido', 'corrigidos'), 'green')}  #{e['event_id']}")
+        print(f"  {e['count']:>4}x {e['tool']:<16}{e['category_label']:<33}{c(e['concept_title'], 'dim')}  {c(count(e['resolved'], 'corrigido', 'corrigidos'), 'green')}  #{e['event_id']}")
     print("  Nenhum erro registrado." if not rows else c("\n  Detalhes: kalyps why <número>", "dim"))
 
 
@@ -369,7 +371,7 @@ def cmd_session(a: Any) -> None:
         head(f"Sessão encerrada: {count(r['events'], 'comando', 'comandos')}, {dur(r['active_seconds'])} de prática.")
     else:
         for r in call("GET", "/sessions?limit=20"):
-            print(f"  #{r['id']:<5}{when(r['started_at'])}  {r['events']:>4} comandos  {dur(r['active_seconds']):>7}  {r['title']}{c('  ativa', 'cyan') if not r['ended_at'] else ''}")
+            print(f"  #{r['id']:<5}{when(r['started_at'])}  {count(r['events'], 'comando', 'comandos'):>13}  {dur(r['active_seconds']):>7}  {r['title']}{c('  ativa', 'cyan') if not r['ended_at'] else ''}")
 
 
 def cmd_replay(a: Any) -> None:
@@ -455,6 +457,8 @@ def cmd_run(a: Any) -> int:
         raise ApiError("Uso: kalyps run -- <comando>")
     if not paths.observing_flag().exists():
         os.execvp(argv[0], argv)
+    if not os.environ.get("KALYPS_SID"):
+        print("kalyps run: este terminal não tem a integração do KALYPS; o resultado não será registrado.", file=sys.stderr)
     kept = bytearray()
     try:
         p = subprocess.Popen(argv, stderr=subprocess.PIPE)
@@ -501,8 +505,27 @@ def cmd_serve(_: Any) -> None:
     serve()
 
 
+_ARGPARSE_PT = {"usage: ": "uso: ", "positional arguments": "argumentos", "options": "opções", "show this help message and exit": "mostra esta ajuda", "show program's version number and exit": "mostra a versão"}
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> Any:
+        if m := re.match(r"argument comando: invalid choice: '([^']*)'", message):
+            near = difflib.get_close_matches(m[1], [k for a in self._actions if isinstance(a, argparse._SubParsersAction) for k in a.choices], 1, 0.6)
+            text = f"Comando desconhecido: {m[1]}." + (f" Você quis dizer 'kalyps {near[0]}'?" if near else "")
+        elif m := re.match(r"argument (\S+): invalid choice: '([^']*)' \(choose from (.*)\)", message):
+            text = f"Valor inválido para {m[1]}: {m[2]}. Opções: {m[3]}"
+        elif m := re.match(r"the following arguments are required: (.*)", message):
+            text = f"Falta informar: {m[1]}."
+        else:
+            text = message
+        print(f"{c('[KALYPS]', 'cyan')} {text}\n  Veja: {self.prog} --help", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="kalyps", description="KALYPS: aprendizado de cibersegurança a partir da sua prática real.")
+    argparse._ = lambda text: _ARGPARSE_PT.get(text, text)  # type: ignore[attr-defined]  # a biblioteca não traz tradução
+    p = Parser(prog="kalyps", description="KALYPS: aprendizado de cibersegurança a partir da sua prática real.")
     p.add_argument("--version", action="version", version=f"KALYPS {__version__}")
     sub = p.add_subparsers(dest="cmd", metavar="comando")
 

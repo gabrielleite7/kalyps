@@ -17,6 +17,8 @@ echo "Dashboard"
 npm --prefix apps/dashboard run --silent build
 
 echo "Aplicativo desktop"
+# sem isto o executável carrega o caminho da pasta pessoal de quem compilou
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 # shellcheck disable=SC2086
 (cd apps/desktop/src-tauri && ${KALYPS_CARGO:-cargo} build --release --locked)
 
