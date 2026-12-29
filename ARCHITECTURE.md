@@ -49,7 +49,7 @@ Sete indicadores com pesos padrão 25 (prática), 20 (independência), 15 (conce
 | SQLite com WAL e FTS5, sem banco vetorial | cobre o volume de um usuário e dispensa outro serviço |
 | Dependências Python do sistema no .deb | atualizações de segurança pelo apt e pacote de cerca de 4 MB |
 | bubblewrap para desafios | isola rede e arquivos sem root nem Docker |
-| Radar em SVG próprio | animação, exportação e acessibilidade por eixo |
+| Radar em SVG próprio, como teia elástica (`lib/web.ts`) | exportação e acessibilidade por eixo; a física guarda só o deslocamento, então em repouso a nota fica na posição exata e o laço de animação para |
 | Ghost text local, sem IA | nenhuma tecla sai do computador |
 
 ## Convivência com o terminal

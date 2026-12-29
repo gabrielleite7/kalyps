@@ -9,7 +9,8 @@ Tudo abaixo foi executado em Kali Linux, Python 3.14, KDE Plasma (Wayland), Inte
 | Verificação | Resultado |
 |---|---|
 | Testes do backend e do ZSH | 176 aprovados; o de instalação por usuário é pulado quando o pacote do sistema está instalado |
-| Testes do dashboard | 3 aprovados |
+| Testes do dashboard | 6 aprovados |
+| Teia do radar | arrastar, soltar e clicar com mouse real no Chromium; nenhum quadro desenhado em repouso |
 | 29 páginas do dashboard | abrem sem erro de console, em 1440 e, por amostragem, 900 px |
 | Aplicativo Tauri em tela virtual (X11) | abre, inicia o serviço, impede segunda instância, Island abre e expande |
 | Instalação por usuário | instalar, reinstalar e remover; `~/.zshrc` volta idêntico |

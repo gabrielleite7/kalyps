@@ -34,6 +34,3 @@ td, th { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--color-lin
 td { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .calm * { animation: none !important; transition: none !important; }
-/* uma volta ao abrir e a cada comando registrado; contínua, custaria CPU com a janela parada */
-@keyframes sweep { 85% { opacity: 1; } to { transform: rotate(360deg); opacity: 0; } }
-.sweep { animation: sweep 2.8s cubic-bezier(.3, .1, .3, 1) forwards; }

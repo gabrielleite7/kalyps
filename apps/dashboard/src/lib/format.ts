@@ -8,4 +8,3 @@ export const NEUTRAL = ["sucesso", "sem_correspondencia", "interrompido", "exper
 
 export type Point = [number, number];
 export const polar = (i: number, n: number, r: number): Point => { const a = (i / n) * 2 * Math.PI - Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r]; };
-export const polygon = (values: number[], radius: number) => values.map((v, i) => polar(i, values.length, (Math.max(0, Math.min(100, v)) / 100) * radius).map((x) => x.toFixed(2)).join(",")).join(" ");

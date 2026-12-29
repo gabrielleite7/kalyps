@@ -2,8 +2,9 @@ import { animate } from "framer-motion";
 import { Maximize2, Minimize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { CATEGORY, num, polar, polygon, when } from "../lib/format";
+import { CATEGORY, num, type Point, polar, when } from "../lib/format";
 import { type Skill, useAction, useApi, useStore } from "../lib/store";
+import { makeWeb, onThread, pluck, RINGS, stepWeb, strand, type Web } from "../lib/web";
 import { Button } from "./ui";
 
 const R = 200;
@@ -21,6 +22,31 @@ function useSpring(target: number[], calm: boolean): number[] {
     return () => c.stop();
   }, [key, calm]);
   return value.length === target.length ? value : target.map((_, i) => value[i] ?? 0);
+}
+
+/** Anima a teia só enquanto ela se move; parada, não consome CPU. */
+function useWeb(n: number, calm: boolean) {
+  const web = useRef<Web>(null);
+  const raf = useRef(0);
+  const [, paint] = useState(0);
+  if (web.current?.n !== n) web.current = makeWeb(n, R, !calm);
+  const wake = () => {
+    if (raf.current || calm) return;
+    let past = performance.now(), debt = 0;
+    const loop = (now: number) => {
+      debt = Math.min(debt + now - past, 50); past = now;
+      let alive = true;
+      for (; debt >= 1000 / 60 && alive; debt -= 1000 / 60) alive = stepWeb(web.current!);
+      paint((x) => x + 1);
+      raf.current = alive ? requestAnimationFrame(loop) : 0;
+    };
+    raf.current = requestAnimationFrame(loop);
+  };
+  useEffect(() => {
+    if (calm) { web.current = makeWeb(n, R, false); paint((x) => x + 1); } else wake();
+    return () => { cancelAnimationFrame(raf.current); raf.current = 0; };
+  }, [n, calm]);
+  return { web: web.current, wake };
 }
 
 export default function Radar({ controls = false }: { controls?: boolean }) {
@@ -43,15 +69,41 @@ export default function Radar({ controls = false }: { controls?: boolean }) {
   const n = skills.length;
   const values = useSpring(skills.map((s) => s.score ?? 0), calm);
   const upper = useSpring(skills.map((s) => s.upper ?? 0), calm);
+  const { web, wake } = useWeb(n, calm);
+  const thread = (list: number[]) => strand(list.map((v, i) => onThread(web, i, v, R)));
+  const drag = useRef<{ from: Point; moved: boolean } | null>(null);
+  const focus = web.grab && drag.current?.moved ? web.grab.axis : hover;
+  const tip = focus === null ? null : skills[focus];
   const old = skills.map((s) => past?.find((p) => p.id === s.id)?.score ?? 0);
-  const tip = hover === null ? null : skills[hover];
 
   useEffect(() => { if (!full) return; const k = (e: KeyboardEvent) => e.key === "Escape" && setFull(false); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [full]);
+
+  const touch = (i: number, force: number) => { if (!calm && i >= 0) { pluck(web, i, force); wake(); } };
+  // um comando novo faz vibrar os fios das competências que ele praticou
+  useEffect(() => { for (const id of last?.event.skills ?? []) touch(skills.findIndex((s) => s.id === id), 1.6); }, [last?.event.id]);
+  const point = (e: React.PointerEvent): Point => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse()); return [p.x, p.y]; };
+  const hold = (e: React.PointerEvent) => {
+    drag.current = null;
+    if (calm || e.button) return;
+    const from = point(e), far = Math.hypot(...from);
+    if (far < 12 || far > R + 24) return;
+    const axis = Math.round(((Math.atan2(from[1], from[0]) + Math.PI / 2) / (2 * Math.PI)) * n + n) % n;
+    drag.current = { from, moved: false };
+    web.grab = { axis, ring: Math.max(1, Math.min(RINGS, Math.round((far / R) * RINGS))), to: [0, 0] };
+  };
+  const pull = (e: React.PointerEvent) => {
+    if (!drag.current || !web.grab) return;
+    const [x, y] = point(e), to: Point = [x - drag.current.from[0], y - drag.current.from[1]];
+    if (!drag.current.moved && Math.hypot(...to) < 5) return;
+    if (!drag.current.moved) { drag.current.moved = true; svg.current!.setPointerCapture(e.pointerId); }
+    web.grab.to = to; wake();
+  };
+  const release = () => { web.grab = null; wake(); };
+  const pick = (id: string) => { if (!drag.current?.moved) open(id); };
 
   const source = () => {
     const copy = svg.current!.cloneNode(true) as SVGSVGElement;
     copy.setAttribute("xmlns", "http://www.w3.org/2000/svg"); copy.setAttribute("width", "1736"); copy.setAttribute("height", "1280"); copy.setAttribute("viewBox", "-380 -280 760 560");
-    copy.querySelector(".sweep")?.remove();
     const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     for (const [k, v] of Object.entries({ x: "-380", y: "-280", width: "760", height: "560", fill: "#05070A" })) bg.setAttribute(k, v);
     copy.prepend(bg); copy.style.fontFamily = "Inter, sans-serif";
@@ -79,28 +131,31 @@ export default function Radar({ controls = false }: { controls?: boolean }) {
     </div>}
     {table ? <div className="overflow-auto"><table className="w-full"><thead><tr><th>Competência</th><th>Demonstrado</th><th>Possível até</th><th>Confiança</th><th>Evidências</th><th>Última atividade</th></tr></thead><tbody>{skills.map((s) => <tr key={s.id}><td><button type="button" className="text-link hover:underline" onClick={() => open(s.id)}>{s.name}</button></td><td>{s.score === null ? "Ainda não avaliado" : num(s.score)}</td><td>{s.upper === null ? "" : num(s.upper)}</td><td>{Math.round(s.confidence * 100)}%</td><td>{s.evidence_count}</td><td>{when(s.last)}</td></tr>)}</tbody></table></div>
       : <div className="relative min-h-0 flex-1" onWheel={(e) => { if (e.ctrlKey || controls) setZoom((z) => Math.max(1, Math.min(3, z - e.deltaY / 600))); }}>
-        <svg ref={svg} viewBox={`${-w / 2} ${-h / 2} ${w} ${h}`} className="h-full max-h-full w-full select-none" role="group" aria-label="Radar de competências, de 0 a 100">
-          <defs><radialGradient id="fill"><stop offset="0" stopColor="#2563EB" stopOpacity=".25" /><stop offset="1" stopColor="#00E5FF" stopOpacity=".38" /></radialGradient><linearGradient id="beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#00E5FF" stopOpacity="0" /><stop offset="1" stopColor="#00E5FF" stopOpacity=".5" /></linearGradient></defs>
-          {[25, 50, 75, 100].map((v) => <polygon key={v} points={polygon(Array(n).fill(v), R)} fill="none" stroke="#1c2738" strokeWidth={1} />)}
-          {skills.map((s, i) => { const [x, y] = polar(i, n, R); return <line key={s.id} x2={x} y2={y} stroke="#1c2738" />; })}
-          {[25, 50, 75, 100].map((v) => <text key={v} x={4} y={-(v / 100) * R + 11} fontSize={9} fill="#93a1b5">{v}</text>)}
-          {!calm && <line key={last?.event.id ?? 0} className="sweep" x2={R} stroke="url(#beam)" strokeWidth={1.5} style={{ transformOrigin: "0 0" }} />}
-          <polygon points={polygon(upper, R)} fill="#2563EB" fillOpacity={0.05} stroke="#2563EB" strokeOpacity={0.4} strokeDasharray="2 4" />
-          {past && <polygon points={polygon(old, R)} fill="none" stroke="#FFB020" strokeWidth={1.5} strokeDasharray="6 4" />}
-          <polygon points={polygon(values, R)} fill="url(#fill)" stroke="#00E5FF" strokeWidth={2} strokeLinejoin="round" />
+        <svg ref={svg} viewBox={`${-w / 2} ${-h / 2} ${w} ${h}`} className={`h-full max-h-full w-full select-none ${calm ? "" : "cursor-grab active:cursor-grabbing"}`} onPointerDown={hold} onPointerMove={pull} onPointerUp={release} onPointerCancel={release} role="group" aria-label="Radar de competências, de 0 a 100">
+          <defs><radialGradient id="fill"><stop offset="0" stopColor="#2563EB" stopOpacity=".25" /><stop offset="1" stopColor="#00E5FF" stopOpacity=".38" /></radialGradient><filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="3" /></filter></defs>
+          <g fill="none" stroke="#4d668f" opacity={focus === null ? 1 : 0.5}>
+            {Array.from({ length: RINGS }, (_, k) => <path key={k} d={thread(Array(n).fill(((k + 1) / RINGS) * 100))} strokeWidth={k % 2 ? 1 : 0.7} strokeOpacity={k % 2 ? 0.85 : 0.4} />)}
+            {skills.map((s, i) => <path key={s.id} d={`M0 0${Array.from({ length: RINGS }, (_, k) => `L${onThread(web, i, ((k + 1) / RINGS) * 100, R).map((c) => c.toFixed(1)).join(" ")}`).join("")}`} strokeOpacity={0.7} />)}
+          </g>
+          {[25, 50, 75, 100].map((v) => { const [x, y] = onThread(web, 0, v, R); return <text key={v} x={x + 4} y={y + 11} fontSize={9} fill="#93a1b5">{v}</text>; })}
+          <path d={thread(upper)} fill="#2563EB" fillOpacity={0.05} stroke="#2563EB" strokeOpacity={0.4} strokeDasharray="2 4" />
+          {past && <path d={thread(old)} fill="none" stroke="#FFB020" strokeWidth={1.5} strokeDasharray="6 4" />}
+          <path d={thread(values)} fill="url(#fill)" stroke="#00E5FF" strokeWidth={2} strokeLinejoin="round" />
           {skills.map((s, i) => {
-            const [px, py] = polar(i, n, (values[i] / 100) * R), [lx, ly] = polar(i, n, R + 16), left = lx < -8, mid = Math.abs(lx) <= 8;
-            return <g key={s.id} tabIndex={0} role="button" aria-label={`${s.name}: ${s.score === null ? "ainda não avaliado" : num(s.score)}`} className="cursor-pointer outline-none" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} onClick={() => open(s.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(s.id); } }}>
-              <path d={`M0 0L${polar(i - 0.5, n, R + 8).join(" ")}L${polar(i + 0.5, n, R + 8).join(" ")}Z`} fill="#00E5FF" fillOpacity={hover === i ? 0.06 : 0} />
-              {s.score !== null && <circle cx={px} cy={py} r={hover === i ? 6.5 : 4.5} fill="#00E5FF" stroke="#05070A" strokeWidth={2} />}
-              <circle cx={polar(i, n, R + 5)[0]} cy={polar(i, n, R + 5)[1]} r={2.5} fill={CATEGORY[s.category]} />
-              <text x={lx} y={ly + (mid ? (ly < 0 ? -2 : 8) : 4)} textAnchor={mid ? "middle" : left ? "end" : "start"} fontSize={11} fontWeight={hover === i ? 600 : 400} fill={s.score === null ? "#93a1b5" : "#F1F5F9"}>{s.name}</text>
+            const [px, py] = onThread(web, i, values[i], R), [ex, ey] = onThread(web, i, 100, R), [hx, hy] = polar(i, n, R), [ox, oy] = polar(i, n, 16);
+            const lx = ex + ox, ly = ey + oy, left = hx < -8, mid = Math.abs(hx) <= 8, on = focus === i, color = CATEGORY[s.category];
+            return <g key={s.id} tabIndex={0} role="button" aria-label={`${s.name}: ${s.score === null ? "ainda não avaliado" : num(s.score)}`} opacity={focus === null || on ? 1 : 0.45} className="cursor-pointer outline-none" onMouseEnter={() => { setHover(i); if (!web.grab) touch(i, 0.7); }} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} onClick={() => pick(s.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(s.id); } }}>
+              <path d={`M0 0L${polar(i - 0.5, n, R + 8).join(" ")}L${polar(i + 0.5, n, R + 8).join(" ")}Z`} fill="#00E5FF" fillOpacity={0} />
+              {on && <path d={`M0 0${Array.from({ length: RINGS }, (_, k) => `L${onThread(web, i, ((k + 1) / RINGS) * 100, R).join(" ")}`).join("")}`} fill="none" stroke="#00E5FF" strokeOpacity={0.8} />}
+              {s.score !== null && <><circle cx={px} cy={py} r={8} fill="#00E5FF" opacity={on ? 0.8 : 0.4} filter="url(#glow)" /><circle cx={px} cy={py} r={on ? 6.5 : 4.5} fill="#00E5FF" stroke="#05070A" strokeWidth={2} /></>}
+              <circle cx={ex} cy={ey} r={on ? 6.5 : 5} fill={s.score === null ? "#0B1018" : color} stroke={color} strokeWidth={1.5} />
+              <text x={lx} y={ly + (mid ? (hy < 0 ? -2 : 8) : 4)} textAnchor={mid ? "middle" : left ? "end" : "start"} fontSize={11} fontWeight={on ? 600 : 400} fill={s.score === null ? "#93a1b5" : "#F1F5F9"}>{s.name}</text>
             </g>;
           })}
         </svg>
         {tip && <div role="tooltip" className="pointer-events-none absolute top-2 left-2 w-60 rounded-md border border-line bg-raised/95 p-3 text-[13px]">
           <b className="text-sm">{tip.name}</b>
-          {tip.score === null ? <p>Ainda não avaliado. {tip.missing ? `Faltam ${tip.missing} evidências.` : "Falta variedade de evidências."}</p> : <><p>{num(tip.score)} demonstrados, até {num(tip.upper!)} possíveis</p><p className="text-mute">{tip.evidence_count} evidências, {Math.round(tip.confidence * 100)}% de confiança</p>{past && <p className="text-mute">Antes: {old[hover!] ? num(old[hover!]) : "não avaliado"}</p>}</>}
+          {tip.score === null ? <p>Ainda não avaliado. {tip.missing ? `Faltam ${tip.missing} evidências.` : "Falta variedade de evidências."}</p> : <><p>{num(tip.score)} demonstrados, até {num(tip.upper!)} possíveis</p><p className="text-mute">{tip.evidence_count} evidências, {Math.round(tip.confidence * 100)}% de confiança</p>{past && <p className="text-mute">Antes: {old[focus!] ? num(old[focus!]) : "não avaliado"}</p>}</>}
         </div>}
         <div className="absolute right-0 bottom-0 flex gap-1"><Button kind="ghost" aria-label="Afastar" onClick={() => setZoom((z) => Math.max(1, z - 0.25))}><Minus size={15} /></Button><Button kind="ghost" aria-label="Aproximar" onClick={() => setZoom((z) => Math.min(3, z + 0.25))}><Plus size={15} /></Button><Button kind="ghost" aria-label={full ? "Sair da tela cheia" : "Tela cheia"} onClick={() => setFull(!full)}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</Button></div>
       </div>}
